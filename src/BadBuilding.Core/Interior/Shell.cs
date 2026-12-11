@@ -38,6 +38,9 @@ public sealed record Shell
     public required IReadOnlyList<EntranceDoor> Entrances { get; init; }
     public required IReadOnlyList<Opening> Openings { get; init; }
     public IReadOnlyList<BalconySite> Balconies { get; init; } = [];
+    /// <summary>How abandoned the building is (D46), and where its roof has fallen in (centre on the roof, radius).</summary>
+    public float Decay { get; init; }
+    public IReadOnlyList<(Vector3 Centre, float Radius)> RoofHoles { get; init; } = [];
 
     /// <summary>The styles whose buildings get interiors so far (D33: blocks of flats with staircases; D45: houses).</summary>
     public static readonly HashSet<string> Styles = ["prl_block", "apartments", "house"];
@@ -64,12 +67,14 @@ public sealed record Shell
             Levels = plan.Levels.Value,
             Entrances = doors,
             Openings = OpeningsOf(b),
+            Decay = b.Request.Decay,
+            RoofHoles = b.Markers.Where(m => m.Kind == "roof_hole").Select(m => (m.Position, m.Size.X)).ToList(),
             Balconies = b.Markers.Where(m => m.Kind is "balcony" or "loggia")
                                  .Select(m => new BalconySite(m.Position, m.Direction, m.Size.X, m.Size.Y) { Loggia = m.Kind == "loggia" }).ToList(),
         };
     }
 
-    private static readonly HashSet<string> Fills = ["glass", "door", "glass_block", "shopfront", "balcony_door"];
+    private static readonly HashSet<string> Fills = ["glass", "door", "glass_block", "shopfront", "balcony_door", "void"];
 
     /// <summary>Every opening in the walls, read back from the infill quads the facade drew (Kit.WallWithOpening puts
     /// one quad of glass or door at the back of each hole): its corners give the hole's extent.</summary>
@@ -111,10 +116,28 @@ public sealed record Shell
                     float ta = Vector2.Dot(new Vector2(min.X, min.Z) - best.A, best.Dir), tb = Vector2.Dot(new Vector2(max.X, max.Z) - best.A, best.Dir);
                     float t0 = Math.Clamp(MathF.Min(ta, tb), 0, best.Length), t1 = Math.Clamp(MathF.Max(ta, tb), 0, best.Length);
                     if (t1 - t0 < 0.2f) continue;
-                    res.Add(new Opening(best.A + best.Dir * t0, best.A + best.Dir * t1, min.Y, max.Y, role));
+                    // decay (D46): a void where a pane broke is an opening with no glass; where a door went, a doorway
+                    string kind = role != "void" ? role : max.Y - min.Y > 1.8f && b.Plan is { } pl && MathF.Abs((min.Y - pl.Datum) % pl.StoreyHeight) < 0.3f ? "door" : "broken";
+                    res.Add(new Opening(best.A + best.Dir * t0, best.A + best.Dir * t1, min.Y, max.Y, kind));
                 }
             }
         }
-        return res;
+        // a broken pane leaves shards (small glass triangles) inside its opening: an opening inside another is not one
+        return res.Where(o => !res.Any(p => !ReferenceEquals(p, o) && Contains(p, o))).ToList();
+    }
+
+    private static bool Contains(Opening outer, Opening inner)
+    {
+        const float e = 0.03f;
+        var dir = outer.B - outer.A;
+        float len = dir.Length();
+        if (len < 1e-4f) return false;
+        dir /= len;
+        float Along(Vector2 p) => Vector2.Dot(p - outer.A, dir);
+        float Off(Vector2 p) => MathF.Abs(dir.X * (p.Y - outer.A.Y) - dir.Y * (p.X - outer.A.X));
+        bool bigger = (outer.B - outer.A).Length() * (outer.Y1 - outer.Y0) > (inner.B - inner.A).Length() * (inner.Y1 - inner.Y0) + 1e-4f;
+        return bigger && Off(inner.A) < 0.05f && Off(inner.B) < 0.05f
+               && MathF.Min(Along(inner.A), Along(inner.B)) >= -e && MathF.Max(Along(inner.A), Along(inner.B)) <= len + e
+               && inner.Y0 >= outer.Y0 - e && inner.Y1 <= outer.Y1 + e;
     }
 }

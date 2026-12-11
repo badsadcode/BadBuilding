@@ -73,6 +73,8 @@ public sealed class InteriorModel
     /// and the well over it.</summary>
     public List<(int Storey, Vector2 Min, Vector2 Max)> KeepOut { get; } = [];
     public ulong Seed { get; init; }
+    /// <summary>How abandoned the building is (D46): 0 kept .. 1 a ruin.</summary>
+    public float Decay { get; init; }
     public List<EntranceDoor> Entrances { get; } = [];
     /// <summary>Balconies you can step out onto (D35), with the storey's floor height in their position.</summary>
     public List<BalconySite> Balconies { get; } = [];

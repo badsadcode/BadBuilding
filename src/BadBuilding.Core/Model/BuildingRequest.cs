@@ -67,6 +67,9 @@ public sealed record BuildingRequest
     public int? StartYear { get; init; }
     /// <summary>Listed or marked historic in OSM (heritage=*, historic=building).</summary>
     public bool Heritage { get; init; }
+    /// <summary>How long it has stood abandoned (D46): 0 kept .. 1 a ruin. Broken and boarded windows, missing doors, holes in
+    /// the roof, grime; the interior gets rubble, looted rooms and an open ceiling under the holes.</summary>
+    public float Decay { get; init; }
     /// <summary>OSM building:architecture, when mapped.</summary>
     public string? Architecture { get; init; }
     /// <summary>The wall material when known ("brick", "sandstone", "stone", "concrete", "wood", "glass"…); evidence for

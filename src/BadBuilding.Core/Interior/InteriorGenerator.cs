@@ -70,7 +70,7 @@ public static partial class InteriorGenerator
         private float CoreHalf, Hall, MinFlat;                 // this section's staircase width, hall, narrowest flat
         private readonly List<(int Side, float A0, float A1, float Y0, float Y1, string Kind)> _segOpen = [];
         private InteriorModel _m = null!;
-        private Rng _look = null!;
+        private Rng _look = null!, _decay = null!;
         private string _wallpaperA = "", _wallpaperB = "";
         // per storey while building
         private List<RoomPlan> _rooms = [];
@@ -148,8 +148,10 @@ public static partial class InteriorGenerator
                 StoreyHeight = s.StoreyHeight,
                 Levels = s.Levels,
                 Seed = s.Seed,
+                Decay = s.Decay,
             };
             _look = Rng.Stream(s.Seed, "interior");
+            _decay = Rng.Stream(s.Seed, "interior_decay");
             Materials();
 
             var used = new HashSet<EntranceDoor>();
@@ -240,6 +242,7 @@ public static partial class InteriorGenerator
                 return null;
             }
             if (Furnish) NoorFengShui.Furnish(_m);
+            DecayInterior();
             Validate();
             return _m;
         }
@@ -271,6 +274,15 @@ public static partial class InteriorGenerator
             mm["window"] = Kit.Mat("window", "9fb9c8", 0.04f, 0.15f, 0.32f);
             mm["glass_block"] = Kit.Mat("glass_block", "c9d8da", 0.3f, 0f, 0.55f);
             mm["loggia_floor"] = Kit.Mat("loggia_floor", "8b8984", 0.9f);
+            // abandonment (D46): everything grimier, and rubble
+            if (s.Decay > 0)
+            {
+                var stain = new Vector3(0.26f, 0.23f, 0.19f);
+                foreach (var (role, md) in mm.ToList())
+                    mm[role] = md with { Color = Vector3.Lerp(md.Color, stain * (md.Color.X + md.Color.Y + md.Color.Z) / 1.2f, s.Decay * 0.45f), Roughness = MathF.Min(1, md.Roughness + s.Decay * 0.3f) };
+                mm["rubble"] = Kit.Mat("rubble", "9c958a", 1f);   // plaster and brick dust
+                mm["boards_old"] = Kit.Mat("boards_old", "47392b", 0.95f);
+            }
         }
 
         private string WallRole(string? kind, string? flat) => kind switch
@@ -460,14 +472,14 @@ public static partial class InteriorGenerator
                     foreach (var p in Minus((q.Min.X, q.Max.X, q.Min.Y, q.Max.Y), WellOn(st)))
                         HQuad(FloorRole(r.Kind), p.U0, p.U1, p.V0, p.V1, f + 0.002f, true);
                     foreach (var p in Minus((q.Min.X, q.Max.X, q.Min.Y, q.Max.Y), FlightFrom(st)))
-                        HQuad("ceiling", p.U0, p.U1, p.V0, p.V1, c, false);
+                        Ceiling(p.U0, p.U1, p.V0, p.V1, c, top);
                 }
             }
             foreach (var dp in _doors)
             {
                 var pos = dp.AlongU ? _f.P(dp.Mid, f, dp.C) : _f.P(dp.C, f, dp.Mid);
                 _m.Doors.Add(new Doorway($"{dp.B}.door", dp.A, dp.B, pos, dp.AlongU ? _f.AxisV : _f.AxisU, dp.Width, dp.Height));
-                if (dp.Leaf) Leaf(dp, f);
+                if (dp.Leaf && !(s.Decay > 0 && _decay.Chance(s.Decay * 0.5))) Leaf(dp, f);   // some doors gone (D46)
             }
 
             Partitions(st, f, c, top);
@@ -628,7 +640,7 @@ public static partial class InteriorGenerator
                     float w0 = MathF.Min(facade, inner), w1 = MathF.Max(facade, inner);      // the reveal, out to the facade
                     if (!(door && hole.Y0 <= f + 0.06f)) HFace(role, alongU, w0, w1, x0, x1, hole.Y0, true);
                     HFace(role, alongU, w0, w1, x0, x1, hole.Y1, false);
-                    if (!door)
+                    if (!door && hole.Kind != "broken")   // a broken pane (D46): the opening stays open
                     {
                         Face(hole.Kind switch { "glass_block" => "glass_block", "shut" => "door_leaf", _ => "window" }, alongU, back, x0, x1, hole.Y0, hole.Y1, normal, f);
                     }

@@ -757,3 +757,36 @@ kostka cubes, villas, Podlasie's wooden houses. `Shell.Of` takes houses, one sto
   living room, kitchen, bathroom, bedrooms upstairs, a tilted flight, one way in and furniture. Rooms stay inside,
   furniture keeps off the stairs, the same house gives the same interior, and at least 90 % of 60 random houses
   (8–21 × 7–16 m, one or two storeys) plan with no errors. Not yet: L-shaped houses, attics under the roof, cellars.
+
+## D46 — Decay: abandonment for every style, outside and in (Zone, 11 Dec 2026)
+Zone's world is abandoned. `BuildingRequest.Decay` (0 kept .. 1 a ruin) runs a pass over the finished exterior
+(`Generation/Decay.cs`, after the style and the passages, before the mass) and the interior follows from the shell.
+It is seeded per building ("decay" stream) and works by role, so it applies to every style.
+* **Openings.** Each pane (a `glass` or `balcony_door` infill quad) breaks with chance 0.85 × decay and is boarded with
+  chance 0.25 × decay; each door is missing (0.6 × decay) or boarded (0.35 × decay).
+  * Broken: a near-black `void` a little behind where the pane was, with two `shard` triangles left in the corners.
+  * Boarded: weathered planks (`boards_old`) nailed across in front of the opening, slightly tilted, one now and
+    then fallen off.
+* **Roofs** (decay ≥ 0.35): one to three holes on the `roof` module's upper surface.
+  * Radius 0.7 to 1 + 1.4 × decay, kept clear of the slope's outline (its edges not shared by two of its triangles)
+    and of each other.
+  * Every group of the roof module near a hole is split adaptively (pieces ≤ 0.75 m, only where they overlap a hole:
+    whole slopes split at 0.5 m had turned a village into 70 M triangles) and the pieces inside a ragged circle
+    dropped. A few rafters survive across the hole.
+  * Each hole is a `roof_hole` marker (centre, radius), kept out of the Noor export like balconies.
+* **Grime:** every material darkens toward a stain (55 % × decay; glass 20 %) and gets rougher.
+* **The shell reads the decay.**
+  * A `void` opening is a `broken` window (the interior draws no glass there), or a doorway where a door went.
+  * Openings inside other openings (the shards) are dropped.
+  * `Shell.Decay` and `Shell.RoofHoles` carry the level and the holes.
+* **Inside** (`Interior/InteriorDecay.cs`, both archetypes):
+  * Materials grimier.
+  * Half the door leaves gone at full decay, and 40 % of the furniture looted (NoorFengShui skips it).
+  * The top floor's ceiling open under each roof hole (tiles of 0.5 m), a heap of rubble below with a low box to walk
+    over.
+  * Rubble lumps and loose boards on every floor, about 0.45 × decay per m², kept off the stairs.
+* Tests (`DecayTests`):
+  * Decay 0 changes nothing.
+  * A ruin has voids, boards, a roof hole and grime; inside it has rubble, fewer pieces, no glass in its broken panes
+    and an open ceiling, with no errors.
+  * The same ruin every time; a block of flats and a barn decay too.

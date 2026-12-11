@@ -108,8 +108,10 @@ public static partial class InteriorGenerator
                 StoreyHeight = s.StoreyHeight,
                 Levels = levels,
                 Seed = s.Seed,
+                Decay = s.Decay,
             };
             _look = Rng.Stream(s.Seed, "interior");
+            _decay = Rng.Stream(s.Seed, "interior_decay");
             Materials();
             _m.Entrances.Add(door);
             foreach (var e in s.Entrances) if (e != door) _m.Sealed.Add(e);
@@ -144,6 +146,7 @@ public static partial class InteriorGenerator
             }
             Approach();
             if (Furnish) NoorFengShui.Furnish(_m);
+            DecayInterior();
             Validate();
             return _m;
         }

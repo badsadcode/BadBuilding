@@ -40,6 +40,7 @@ public static class BuildingGenerator
             string side = b.Materials.ContainsKey("concrete") ? "concrete" : "reveal";
             Passages.Build(ctx, p, side, side, "plinth", "door", "reveal");
         }
+        Decay.Apply(ctx);   // abandonment (D46), on the finished exterior
         AddMass(ctx);
         Validate(ctx);
         return b;

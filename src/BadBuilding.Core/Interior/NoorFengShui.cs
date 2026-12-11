@@ -77,7 +77,11 @@ public static class NoorFengShui
                 case "hall": Hall(w); break;
                 case "storage": Storage(w); break;
             }
-            foreach (var p in w.Placed) Build(m, w, p, n++);
+            foreach (var p in w.Placed)
+            {
+                if (m.Decay > 0 && w.Rng.Chance(m.Decay * 0.4)) continue;   // looted, carried off (D46)
+                Build(m, w, p, n++);
+            }
         }
         m.Report.Metrics["furniture"] = m.Furniture.Count;
     }
