@@ -25,7 +25,9 @@ public sealed class Module
 public sealed record Marker(string Id, string Kind, Vector3 Position, Vector3 Direction, Vector2 Size = default);
 
 /// <summary>A material by role, with linear colour, roughness and metalness (and opacity for glass).</summary>
-public sealed record MaterialDef(string Role, Vector3 Color, float Roughness, float Metallic, float Alpha = 1f);
+/// <summary>A material: its colour and finish, and optionally what it is made of (<see cref="Surfaces"/>, D47; null:
+/// the default for its role).</summary>
+public sealed record MaterialDef(string Role, Vector3 Color, float Roughness, float Metallic, float Alpha = 1f, string? Surface = null);
 
 /// <summary>How a wall edge meets the world (D4).</summary>
 public enum Exposure { Street, Courtyard, Side, Party, Sliver }

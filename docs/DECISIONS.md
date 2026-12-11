@@ -790,3 +790,22 @@ It is seeded per building ("decay" stream) and works by role, so it applies to e
   * A ruin has voids, boards, a roof hole and grime; inside it has rubble, fewer pieces, no glass in its broken panes
     and an open ceiling, with no errors.
   * The same ruin every time; a block of flats and a barn decay too.
+
+## D47 — Surfaces: what materials are made of (Zone, 11 Dec 2026)
+
+A renderer with textures (Zone) wants to know whether a red wall is brick or pink plaster. Colour alone can't say, so
+a material now carries an optional `Surface` (`Model/Surfaces.cs`): plaster, brick, wood, roof_tiles, fibre_cement,
+metal, concrete, felt, floorboards, tiles, wallpaper, lino, stone, or none (glass, trims, signs, fabric).
+
+* The renderer uses the surface for pattern and relief only; the colour stays the material's own, so the palettes
+  keep deciding how a building looks.
+* Styles tag a material where they choose its finish (`Kit.Mat(..., surface:)`): house walls are wood for plank
+  cottages and Podlasie's boarded houses, plaster otherwise.
+* Everything untagged gets its role's default (`Surfaces.Default`): brick and chimney are brick, boards and doors wood,
+  plinths and steps concrete, cladding and railings metal, and so on.
+* Roofs nobody tagged go by colour (`RoofByColour`): metallic or dark is sheet metal, reddish is clay tiles, and the
+  rest is the grey asbestos-cement (eternit) of the region's old roofs.
+* Not in the GLB export yet: Noor Interchange has no field for it; proposing one comes with the first tool that
+  needs it.
+* Tests (`SurfacesTests`): every material of eight styles resolves to a known surface (decayed ones too), the
+  defaults are right, and cottages come in both wood and plaster.

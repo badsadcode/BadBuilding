@@ -142,10 +142,10 @@ public static class Kit
         }
     }
 
-    public static MaterialDef Mat(string role, string hex, float rough = 0.85f, float metal = 0f, float alpha = 1f)
+    public static MaterialDef Mat(string role, string hex, float rough = 0.85f, float metal = 0f, float alpha = 1f, string? surface = null)
     {
         var c = Convert.FromHexString(hex.TrimStart('#'));
         static float Lin(byte v) { float s = v / 255f; return s <= 0.04045f ? s / 12.92f : MathF.Pow((s + 0.055f) / 1.055f, 2.4f); }
-        return new MaterialDef(role, new Vector3(Lin(c[0]), Lin(c[1]), Lin(c[2])), rough, metal, alpha);
+        return new MaterialDef(role, new Vector3(Lin(c[0]), Lin(c[1]), Lin(c[2])), rough, metal, alpha, surface);
     }
 }

@@ -222,9 +222,11 @@ public sealed class House : IStyle
         }
         c.Plan = c.Plan with { Palette = $"{Kind.ToString().ToLowerInvariant()}{(Kind != _look ? $" ({_look.ToString().ToLowerInvariant()} look)" : "")}, {name}" };
         c.Building.Plan = c.Plan;
-        m["wall"] = Kit.Mat("wall", wall, 0.9f);
+        // plank cottages and Podlasie's boarded houses are wooden; the rest are rendered (D47)
+        string skin = _timber || (_look == Family.Cottage && _podlasie) ? Surfaces.Wood : Surfaces.Plaster;
+        m["wall"] = Kit.Mat("wall", wall, 0.9f, surface: skin);
         if (_timber) m["timber"] = Kit.Mat("timber", wall, 0.95f);
-        m["wall_alt"] = Kit.Mat("wall_alt", _look == Family.Modern ? L.Weighted<string>([("4a4c4f", 2), (wall, 3)]) : wall, 0.9f);
+        m["wall_alt"] = Kit.Mat("wall_alt", _look == Family.Modern ? L.Weighted<string>([("4a4c4f", 2), (wall, 3)]) : wall, 0.9f, surface: skin);
         m["plinth"] = Kit.Mat("plinth", _look == Family.Kostka ? L.Weighted<string>([("7a766e", 2), ("8c8478", 1), ("5e5a54", 1)]) : "6a655e", 0.95f);
         m["band"] = Kit.Mat("band", "a9a59c", 0.9f);
         m["reveal"] = Kit.Mat("reveal", _look == Family.Cottage && _trims ? _frame : "8a857c", 0.9f);
