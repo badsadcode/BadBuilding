@@ -90,7 +90,7 @@ public class InteriorTests
     }
 
     [Fact]
-    public void An_l_block_gets_flats_in_its_arm_and_houses_no_shell()
+    public void An_l_block_gets_flats_in_its_arm()
     {
         // an L-shaped block: the arm along the door wall is planned, the rest stays solid; nothing pokes outside
         var l = new Ring([new(0, 0), new(40, 0), new(40, 12), new(12, 12), new(12, 40), new(0, 40)]);
@@ -102,8 +102,6 @@ public class InteriorTests
                     var c = m.Frame.Plan((q.Min.X + q.Max.X) * 0.5f, (q.Min.Y + q.Max.Y) * 0.5f);
                     Assert.True(Geometry.Polygon.Contains(m.Footprint, c), $"{r.Id} outside");
                 }
-        var house = BuildingGenerator.Generate(new BuildingRequest { Id = "h", Seed = 1, Outer = Rect(0, 0, 10, 8), Type = "house", Levels = 2 });
-        Assert.Null(Shell.Of(house));
     }
 
     [Fact]

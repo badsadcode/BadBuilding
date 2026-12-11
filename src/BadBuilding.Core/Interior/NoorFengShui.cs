@@ -108,6 +108,9 @@ public static class NoorFengShui
                 AddOpening(w, e, along - d.Width * 0.5f, along + d.Width * 0.5f, d.Width + 0.15f);
             }
         }
+        // what the plan keeps clear (D45: a house's flight and its well)
+        foreach (var (st, min, max) in m.KeepOut)
+            if (st == room.Storey) w.Keep.Add(new Rect(min.X, min.Y, max.X, max.Y));
         // the outer wall's openings: windows, balcony doors, a loggia's glass
         foreach (var ap in m.Apertures)
         {

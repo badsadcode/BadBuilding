@@ -69,6 +69,9 @@ public sealed class InteriorModel
     public List<Marker> Markers { get; } = [];
     public List<Aperture> Apertures { get; } = [];
     public List<FurnitureItem> Furniture { get; } = [];
+    /// <summary>Floor areas furniture keeps off (D45): a storey and a rectangle in the frame (u, v), e.g. a house's flight
+    /// and the well over it.</summary>
+    public List<(int Storey, Vector2 Min, Vector2 Max)> KeepOut { get; } = [];
     public ulong Seed { get; init; }
     public List<EntranceDoor> Entrances { get; } = [];
     /// <summary>Balconies you can step out onto (D35), with the storey's floor height in their position.</summary>

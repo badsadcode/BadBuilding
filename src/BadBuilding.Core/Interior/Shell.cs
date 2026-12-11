@@ -39,8 +39,8 @@ public sealed record Shell
     public required IReadOnlyList<Opening> Openings { get; init; }
     public IReadOnlyList<BalconySite> Balconies { get; init; } = [];
 
-    /// <summary>The styles whose buildings get interiors so far (D33: blocks of flats with staircases).</summary>
-    public static readonly HashSet<string> Styles = ["prl_block", "apartments"];
+    /// <summary>The styles whose buildings get interiors so far (D33: blocks of flats with staircases; D45: houses).</summary>
+    public static readonly HashSet<string> Styles = ["prl_block", "apartments", "house"];
 
     /// <summary>The shell of a generated building, or null when it can't have an interior yet (style, holes, a part
     /// in the air, no entrance, a single storey).</summary>
@@ -48,7 +48,7 @@ public sealed record Shell
     {
         var plan = b.Plan;
         if (plan == null || !Styles.Contains(plan.Style) || b.Request.Holes.Count > 0 || b.Request.Raised) return null;
-        if (plan.Levels.Value < 2) return null;
+        if (plan.Levels.Value < 2 && plan.Style != "house") return null;   // a house may have one storey (D45)
         var doors = b.Markers.Where(m => m.Kind == "entrance").Select(m => new EntranceDoor(m.Id, m.Position, m.Direction)).ToList();
         if (doors.Count == 0) return null;
         return new Shell

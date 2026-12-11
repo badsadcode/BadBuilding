@@ -720,3 +720,37 @@ D40's 1.25 and some over 170 m² with sheds built on, so they fell to the genera
 house under 240 m² is a cottage 85 % of the time when its footprint is at least 1.15 times as long as wide (65 %
 when squarer); the rest modern or kostka. (Baltic Drive also stopped passing the importer's guessed heights for
 house-sized buildings, its D104: 6.5 m had read as two storeys.) 167 tests pass.
+
+## D45 — House interiors: a hall from the door, rooms either side, a straight flight (Zone, 11 Dec 2026)
+Zone (a game set in a Polish-flavoured countryside) needed its houses enterable; the second archetype after the
+staircase block (D33). `Interior/HouseInterior.cs` (the generator is now a partial class), style `house`: cottages,
+kostka cubes, villas, Podlasie's wooden houses. `Shell.Of` takes houses, one storey included.
+* **Plan.**
+  * The front door's wall frames the plan. The house must be close to a rectangle (≥ 90 % of its box) and at least
+    5.5 m each way; an L or a wing gets no interior yet.
+  * A hall runs from the door to the back wall: 2.4 m wide in a house with an upstairs, 1.9 m in a one-storey house.
+    A side narrower than 2.4 m joins the hall.
+  * Each side is split along the hall into rooms of about 4.2 m. One-storey houses with fewer than three rooms split
+    a bathroom (2.6 m) off the back of the deepest room.
+* **Rooms.** Ground floor: the living room (the largest toward the front), the kitchen (toward the back), a bathroom
+  when it is the only floor or has four rooms, then bedrooms (storage when under 7 m² below a bedroom floor).
+  Upstairs: a bathroom and bedrooms.
+* **Doors.** Each room has a door onto the hall, clear of the flight and the well. A room whose whole wall is flight
+  goes through a neighbour on its side that has a way in (repeated until the doors chain).
+* **The stairs.**
+  * A straight flight 1.05 m wide along one hall wall, risers ≤ 0.19 m on a 0.27 m going (steeper in a shallow
+    house), starting 1.5 or 2.2 m inside the door, ending at least 1.2 m before the back.
+  * Of the two walls and two starts, the first that leaves every room on that side a door wins; a wall with no
+    rooms beside it first. If none fits, the house is planned as one storey.
+  * Steps and risers, a closed side (a cupboard under the stairs) with physics, a ramp through the nosings.
+    Upstairs the floor and the ceiling below are open over the flight, with a rail along the well's open side and
+    front end; you arrive over its back end. The physics slabs are open there too.
+* **New: `InteriorModel.KeepOut`** (storey, rectangle in the frame). NoorFengShui keeps furniture off it: here the
+  flight with room to step on and off, and the well.
+* **Shared with the staircase block:** the outer walls (taking the facade's windows), partitions, door leaves,
+  materials, the way up to the door, furnishing and reachability. The way in for validation is the ground floor's
+  hall; storeys are joined hall to hall.
+* Tests (`HouseInteriorTests`): a cottage, a two-storey house, a Podlasie house and a 21 × 15 m villa get hall,
+  living room, kitchen, bathroom, bedrooms upstairs, a tilted flight, one way in and furniture. Rooms stay inside,
+  furniture keeps off the stairs, the same house gives the same interior, and at least 90 % of 60 random houses
+  (8–21 × 7–16 m, one or two storeys) plan with no errors. Not yet: L-shaped houses, attics under the roof, cellars.

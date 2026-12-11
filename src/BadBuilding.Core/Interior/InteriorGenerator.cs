@@ -20,7 +20,7 @@ namespace BadBuilding.Interior;
 /// shallow or deep) get no interior and their doors stay shut.
 /// </para>
 /// </summary>
-public static class InteriorGenerator
+public static partial class InteriorGenerator
 {
     public const string Version = "0.1.0";
 
@@ -58,7 +58,7 @@ public static class InteriorGenerator
     private sealed record DoorPlan(bool AlongU, float C, float Mid, float Width, float Height, string A, string B, bool Leaf);
     private sealed record Hole(float A0, float A1, float Y0, float Y1, string Kind);
 
-    private sealed class Work(Shell s)
+    private sealed partial class Work(Shell s)
     {
         public string Why = "";
         private Frame _f;
@@ -81,6 +81,7 @@ public static class InteriorGenerator
 
         public InteriorModel? Run()
         {
+            if (s.Style == "house") return RunHouse();   // D45
             var ring = s.Outer;
             int n = ring.Count;
             if (n < 4) return null;
@@ -455,8 +456,11 @@ public static class InteriorGenerator
                             VQuad("terrazzo", true, _v0 + Landing, q.Min.X, q.Max.X, C(st - 1), f, _f.AxisV);
                         continue;
                     }
-                    HQuad(FloorRole(r.Kind), q.Min.X, q.Max.X, q.Min.Y, q.Max.Y, f + 0.002f, true);
-                    HQuad("ceiling", q.Min.X, q.Max.X, q.Min.Y, q.Max.Y, c, false);
+                    // a house's hall is open over its flight (D45): no floor over the well, no ceiling under the flight up
+                    foreach (var p in Minus((q.Min.X, q.Max.X, q.Min.Y, q.Max.Y), WellOn(st)))
+                        HQuad(FloorRole(r.Kind), p.U0, p.U1, p.V0, p.V1, f + 0.002f, true);
+                    foreach (var p in Minus((q.Min.X, q.Max.X, q.Min.Y, q.Max.Y), FlightFrom(st)))
+                        HQuad("ceiling", p.U0, p.U1, p.V0, p.V1, c, false);
                 }
             }
             foreach (var dp in _doors)
@@ -468,8 +472,8 @@ public static class InteriorGenerator
 
             Partitions(st, f, c, top);
             OuterWalls(st, f, c, top);
-            Stairs(st, f, top);
-            Floors(st, f);
+            if (_house) { HouseStairs(st, f, top); HouseFloors(st, f); }
+            else { Stairs(st, f, top); Floors(st, f); }
         }
 
         /// <summary>The walls between rooms: every rectangle edge inside the outer walls, merged per line, split where
@@ -944,7 +948,8 @@ public static class InteriorGenerator
                 (adj.TryGetValue(b, out var lb) ? lb : adj[b] = []).Add(a);
             }
             foreach (var d in _m.Doors) Link(d.From, d.To);
-            var stairs = _m.Rooms.Where(r => r.Kind == "stair").ToList();
+            // a house (D45): the halls are joined by the flight, and the way in is the ground floor's hall
+            var stairs = _m.Rooms.Where(r => r.Kind == (_house ? "hall" : "stair")).ToList();
             foreach (var r in stairs)
             {
                 var up = stairs.FirstOrDefault(o => o.Storey == r.Storey + 1 && o.Id.Replace($"/s{o.Storey}/", "/") == r.Id.Replace($"/s{r.Storey}/", "/"));
