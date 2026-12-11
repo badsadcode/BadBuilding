@@ -750,6 +750,9 @@ kostka cubes, villas, Podlasie's wooden houses. `Shell.Of` takes houses, one sto
 * **Shared with the staircase block:** the outer walls (taking the facade's windows), partitions, door leaves,
   materials, the way up to the door, furnishing and reachability. The way in for validation is the ground floor's
   hall; storeys are joined hall to hall.
+* **A threshold under every street door** (both archetypes): a slab through the wall's thickness from the landing
+  outside to the floor inside. Zone's narrow walker (0.18 m radius) dropped into the 0.3 m slot under the doorway and
+  stuck there.
 * Tests (`HouseInteriorTests`): a cottage, a two-storey house, a Podlasie house and a 21 × 15 m villa get hall,
   living room, kitchen, bathroom, bedrooms upstairs, a tilted flight, one way in and furniture. Rooms stay inside,
   furniture keeps off the stairs, the same house gives the same interior, and at least 90 % of 60 random houses

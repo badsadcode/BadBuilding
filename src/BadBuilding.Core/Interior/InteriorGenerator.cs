@@ -820,6 +820,9 @@ public static partial class InteriorGenerator
                     TiltBox(_f.P(e - hw - run, f - drop, _vF - deep * 0.5f), _f.P(e - hw, f, _vF - deep * 0.5f), deep * 0.5f, _f.AxisV);
                     TiltBox(_f.P(e + hw + run, f - drop, _vF - deep * 0.5f), _f.P(e + hw, f, _vF - deep * 0.5f), deep * 0.5f, _f.AxisV);
                 }
+                // the threshold (D45): a floor through the wall's thickness, from the landing outside to the slab inside;
+                // without it a narrow walker dropped into the 0.3 m slot under the doorway and stuck there
+                Box(true, _vF - 0.05f, _v0 + 0.05f, e - 1.0f, e + 1.0f, f - 0.3f, f);
                 // jambs on the wall line only (D37: 0.6 m deep they caught you coming at the door at an angle)
                 Box(true, _vF - 0.12f, _vF, e - 1.25f, e - 0.8f, f, f + 2.4f);
                 Box(true, _vF - 0.12f, _vF, e + 0.8f, e + 1.25f, f, f + 2.4f);
