@@ -158,6 +158,51 @@ public class AuthoredPlanTests
     }
 
     [Fact]
+    public void A_house_flight_turned_a_quarter_climbs_along_u()
+    {
+        // D51: merge the hall with the rooms on one side (both storeys) and lay the flight along the back wall, climbing
+        // along u; the steps, the walk-up and the check follow it
+        var s = ShellOf(House());
+        var p = InteriorGenerator.Plan(s, out _)!;
+        var sec = p.Sections[0];
+        var stair = sec.Stairs.Single(x => x.Kind == "straight");
+        var old = stair.Flight!;
+        float run = old.V1 - old.V0, width = old.U1 - old.U0;
+        float uLeft = float.MaxValue, vBack = sec.Box.V1 - 0.3f;
+        foreach (var sto in sec.Storeys)
+        {
+            var hall = RoomOf(sto, "hall0");
+            var h = hall.Rects[0];
+            var left = sto.Rooms.Where(r => r != hall && r.Rects.All(q => MathF.Abs(q.U1 - h.U0) < 0.01f)).ToList();
+            foreach (var l in left)
+            {
+                hall.Rects.AddRange(l.Rects);
+                sto.Rooms.Remove(l);
+                sto.Doors.RemoveAll(d => d.From == l.Id || d.To == l.Id);
+                uLeft = MathF.Min(uLeft, l.Rects.Min(q => q.U0));
+            }
+            sto.Doors.RemoveAll(d => d.From == d.To);
+        }
+        stair.AlongU = true;
+        stair.WallAtU0 = false;   // its closed side against the back wall (V1)
+        stair.Flight = new PlanRect(uLeft + 0.2f, vBack - width, uLeft + 0.2f + run, vBack);
+        var report = InteriorGenerator.Check(s, p);
+        Assert.False(report.HasErrors, string.Join("; ", report.Issues.Where(i => i.Severity == Severity.Error).Select(i => i.Message)));
+        var m = Build(s, p);
+        var f = m.Frame;
+        var treads = m.Mesh.Groups["stair"].Select(i => m.Mesh.Positions[i]).Where(q => q.Y < m.Floor + m.StoreyHeight + 0.01f).ToList();
+        var top = treads.MaxBy(q => q.Y); var low = treads.Where(q => q.Y > m.Floor + 0.05f).MinBy(q => q.Y);
+        Assert.True(f.Local(new Vector2(top.X, top.Z)).U > f.Local(new Vector2(low.X, low.Z)).U + run * 0.8f, "the flight doesn't rise along +u");
+        // every tread spans the flight's width across (v), not its run
+        Assert.All(treads, q => Assert.InRange(f.Local(new Vector2(q.X, q.Z)).V, vBack - width - 0.01f, vBack + 0.01f));
+        var ramp = m.Colliders.Single(c => c.AxisY.Y < 0.999f && f.Local(new Vector2(c.Centre.X, c.Centre.Z)).V > vBack - width - 0.1f);
+        var along = Vector3.Cross(ramp.AxisX, ramp.AxisY);
+        Assert.True(Vector3.Dot(along, new Vector3(f.U.X, 0, f.U.Y)) * along.Y > 0, "the ramp doesn't rise along +u");
+        // and it reads back from JSON
+        Assert.True(AuthoredPlan.FromJson(p.ToJson()).Sections[0].Stairs.Single(x => x.Kind == "straight").AlongU);
+    }
+
+    [Fact]
     public void Two_rooms_merged_into_one()
     {
         var s = ShellOf(House());

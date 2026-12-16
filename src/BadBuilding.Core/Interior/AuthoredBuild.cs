@@ -74,6 +74,7 @@ public static partial class InteriorGenerator
                 _cores.Clear();
                 _flight = null;
                 _reverse = false;
+                _alongU = false;
                 foreach (var st in sec.Stairs)
                 {
                     if (st.Kind == "dogleg")
@@ -87,6 +88,7 @@ public static partial class InteriorGenerator
                         _steps = st.Steps;
                         _wallAtU0 = st.WallAtU0;
                         _reverse = st.Reverse;
+                        _alongU = st.AlongU;
                     }
                 }
                 _dc = _v0 + Landing + StairRun + HalfLanding;
@@ -117,7 +119,8 @@ public static partial class InteriorGenerator
                         // way round for a reversed flight (D50)
                         float foot = st == 0 ? 0.9f : 0.1f, head = st == 0 ? 0.1f : 1.0f;
                         if (_reverse) (foot, head) = (head, foot);
-                        _m.KeepOut.Add((st, new Vector2(kf.U0 - 0.1f, kf.V0 - foot), new Vector2(kf.U1 + 0.1f, kf.V1 + head)));
+                        if (_alongU) _m.KeepOut.Add((st, new Vector2(kf.U0 - foot, kf.V0 - 0.1f), new Vector2(kf.U1 + head, kf.V1 + 0.1f)));   // D51
+                        else _m.KeepOut.Add((st, new Vector2(kf.U0 - 0.1f, kf.V0 - foot), new Vector2(kf.U1 + 0.1f, kf.V1 + head)));
                     }
 
                 foreach (var sto in sec.Storeys.OrderBy(x => x.Storey))
@@ -309,7 +312,9 @@ public static partial class InteriorGenerator
                     Err("plan.stair", $"stair room '{r.Id}' stands where no staircase is.");
             foreach (var d in straight)
             {
-                if (d.Flight is not { } fl || !Finite(fl.U0, fl.V0, fl.U1, fl.V1) || fl.U1 - fl.U0 < 0.9f || d.Steps < 4 || (fl.V1 - fl.V0) / d.Steps < 0.2f)
+                // across the climb and along it: u and v, or the other way round for a flight along u (D51)
+                if (d.Flight is not { } fl || !Finite(fl.U0, fl.V0, fl.U1, fl.V1)
+                    || (d.AlongU ? fl.V1 - fl.V0 : fl.U1 - fl.U0) < 0.9f || d.Steps < 4 || (d.AlongU ? fl.U1 - fl.U0 : fl.V1 - fl.V0) / d.Steps < 0.2f)
                 { Err("plan.stair", $"{where}: a flight must be at least 0.9 m wide with 4 or more steps of 0.2 m going."); continue; }
                 if (shell.StoreyHeight / d.Steps > 0.25f) Err("plan.stair", $"{where}: risers of {shell.StoreyHeight / d.Steps:0.00} m are too steep (0.25 m at most).");
                 for (int st = 0; st < p.Levels; st++)
@@ -373,9 +378,11 @@ public static partial class InteriorGenerator
                     }
                     foreach (var sd in straight)
                     {
-                        if (sd.Flight is not { } fl || d.AlongU) continue;
-                        bool beside = MathF.Abs(d.Line - fl.U0) < 0.1f || MathF.Abs(d.Line - fl.U1) < 0.1f;
-                        if (beside && d.At + d.Width * 0.5f > fl.V0 && d.At - d.Width * 0.5f < fl.V1)
+                        // a door in a wall along the flight's side (D51: its sides are at V0, V1 for a flight along u)
+                        if (sd.Flight is not { } fl || d.AlongU != sd.AlongU) continue;
+                        float s0 = sd.AlongU ? fl.V0 : fl.U0, s1 = sd.AlongU ? fl.V1 : fl.U1, a0 = sd.AlongU ? fl.U0 : fl.V0, a1 = sd.AlongU ? fl.U1 : fl.V1;
+                        bool beside = MathF.Abs(d.Line - s0) < 0.1f || MathF.Abs(d.Line - s1) < 0.1f;
+                        if (beside && d.At + d.Width * 0.5f > a0 && d.At - d.Width * 0.5f < a1)
                             Err("plan.door_stair", $"{dw}: opens onto the side of the flight.");
                     }
                 }
