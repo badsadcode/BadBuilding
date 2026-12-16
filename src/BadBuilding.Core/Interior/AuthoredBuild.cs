@@ -230,7 +230,7 @@ public static partial class InteriorGenerator
             }
             int lost = _m.Rooms.Count(r => !seen.Contains(r.Id));
             if (lost > 0) _m.Report.Add(Severity.Error, "interior.unreachable", $"{lost} rooms can't be reached from the street door.");
-            int tiny = _m.Rooms.Count(r => r.Area < 2.5f);
+            int tiny = _m.Rooms.Count(r => r.Area < 2.5f && !(r.Kind == "bathroom" && r.Flat == null));   // a shared WC is small (D55)
             if (tiny > 0) _m.Report.Add(Severity.Warn, "interior.tiny_room", $"{tiny} rooms under 2.5 m².");
             if (_m.Sealed.Count > 0) _m.Report.Add(Severity.Info, "interior.sealed_door", $"{_m.Sealed.Count} entrances stay shut (no staircase fits behind them).", "locked door");
             _m.Report.Metrics["rooms"] = _m.Rooms.Count;
