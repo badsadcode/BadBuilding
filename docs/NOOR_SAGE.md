@@ -114,6 +114,15 @@ closed** for now, and two questions remain:
   yard door, one room and a kitchen off the landing, the rear wing poorer, a shared WC on the half landing)?
 - **The pokój berliński:** should the front house's flats reach round the corner into a side wing?
 
+*Update, 16 December 2026 (D53):* Tom asked for the wings, so Sage went ahead with the picture above, and it stands
+until you correct it. Each wing has its own staircase at a yard door (the side wings' turned to face the yard), with
+flats one room deep beside it: a kitchen off the landing (a bathroom behind it where the wing is deep enough), then the
+rooms in a row; a one-room flat where it's narrow, store rooms where it's narrower. Still open:
+- **The pokój berliński:** the corners still belong to the front house and the rear wing, with a wall between them
+  and the side wings. Should the front house's flat reach round the corner?
+- **Poorer wings:** every wing flat has its own bathroom where one fits. Should rear-wing flats share a WC on the half
+  landing instead, as many did?
+
 ### Q11 — L-shaped and extended houses
 A house that isn't nearly a rectangle (an L, a T, a house with an extension) gets a flat roof for now. My plan for
 them, from your "houses extended over time": split the footprint into rectangular wings, the main body plus

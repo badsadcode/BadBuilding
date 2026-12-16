@@ -37,6 +37,13 @@ public class AuthoredPlanTests
         Streets = [new StreetLine([new(-40, -d / 2 - 6), new(40, -d / 2 - 6)])],
     };
 
+    /// <summary>A courtyard tenement whose wings are deep enough for staircases (D53): 28 x 30 m round a 14 x 10 m yard.</summary>
+    private static BuildingRequest Wings(ulong seed = 1) => new()
+    {
+        Id = $"test:wings{seed}", Seed = seed, Outer = Rect(-14, -30, 14, 0), Holes = [Rect(-7, -23, 7, -13)], Type = "apartments", Levels = 5,
+        StartYear = 1905, Neighbours = [Rect(-34, -30, -14, 0), Rect(14, -30, 34, 0)], Streets = [new StreetLine([new(-60, 8), new(60, 8)])],
+    };
+
     private static Shell ShellOf(BuildingRequest r)
     {
         var s = Shell.Of(BuildingGenerator.Generate(r));
@@ -84,7 +91,7 @@ public class AuthoredPlanTests
 
     public static IEnumerable<object[]> Buildings() =>
     [
-        [Slab()], [Slab(seed: 11, levels: 4)], [Deep()], [LBlock()], [House()], [House(seed: 4, levels: 1)], [House(seed: 6, decay: 0.8f)],
+        [Slab()], [Slab(seed: 11, levels: 4)], [Deep()], [LBlock()], [House()], [House(seed: 4, levels: 1)], [House(seed: 6, decay: 0.8f)], [Wings()], [Wings(2)],
     ];
 
     [Theory]

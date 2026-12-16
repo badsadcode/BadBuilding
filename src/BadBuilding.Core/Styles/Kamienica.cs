@@ -114,7 +114,7 @@ public sealed class Kamienica : IStyle
         float datum = plan.Datum, top = c.RoofLevel, sh = plan.StoreyHeight;
         int orn = _ornament;
         // one street door when the yard has no gate; the staircases are reached from the yard otherwise
-        var doors = Entrances.Place(c, _ => 1, Bay);
+        var doors = Entrances.Place(c, _ => 1, Bay, wings: true);
         // the rich facade's balcony: the middle bay of the longest street wall, first floor (piano nobile)
         int balconyEdge = -1; float longest = 9f;
         for (int i = 0; i < plan.Edges.Count; i++)

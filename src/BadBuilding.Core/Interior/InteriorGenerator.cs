@@ -243,6 +243,8 @@ public static partial class InteriorGenerator
                 _coreBase += _cores.Count;
                 plan.Sections.Add(sec);
             }
+            // the courtyard's wings (D53), behind a front house that has an interior
+            if (kam && yards.Count > 0 && plan.Sections.Count > 0) KamWings(plan, local, yards, whys);
             if (plan.Sections.Count == 0)
             {
                 Why = runs.Count == 0 ? $"footprint {uHi - uLo:0.0} m long: nowhere 8.5 m deep behind a door wall" : string.Join("; ", whys);
@@ -564,7 +566,7 @@ public static partial class InteriorGenerator
             {
                 var first = r.Rects[0];
                 var mid = (first.Min + first.Max) * 0.5f;
-                _m.Rooms.Add(new Room(r.Id, r.Kind, st, r.Flat, r.Rects, f, _f.P(mid.X, f, mid.Y)));
+                _m.Rooms.Add(new Room(r.Id, r.Kind, st, r.Flat, _sec.Turn == 0 ? r.Rects : r.Rects.Select(ToPlan).ToList(), f, _f.P(mid.X, f, mid.Y)));
                 _m.Markers.Add(new Marker($"{r.Id}.centre", "room_" + r.Kind, _f.P(mid.X, f, mid.Y), Vector3.UnitY));
                 foreach (var q in r.Rects)
                 {
@@ -767,7 +769,7 @@ public static partial class InteriorGenerator
                 foreach (var h in holes)
                 {
                     // what the rooms will be furnished around (D38)
-                    _m.Apertures.Add(new Aperture(st, alongU, inner, h.A0, h.A1, h.Y0, h.Y1, h.Kind, h.Kind == "loggia" ? facade + sign * LoggiaD : inner));
+                    _m.Apertures.Add(ToPlan(new Aperture(st, alongU, inner, h.A0, h.A1, h.Y0, h.Y1, h.Kind, h.Kind == "loggia" ? facade + sign * LoggiaD : inner)));
                     var room = alongU ? RoomAt((h.A0 + h.A1) * 0.5f, inner + sign * 0.1f) : RoomAt(inner + sign * 0.1f, (h.A0 + h.A1) * 0.5f);
                     string role = WallRole(room?.Kind, room?.Flat);
                     if (role == "") continue;
