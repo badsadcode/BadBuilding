@@ -123,8 +123,8 @@ rooms in a row; a one-room flat where it's narrow, store rooms where it's narrow
 - **Poorer wings:** every wing flat has its own bathroom where one fits. Should rear-wing flats share a WC on the half
   landing instead, as many did?
 
-*Update, 16 December 2026 (D54):* Tom asked for the **pokój berliński**, so it's in: upstairs, where a side wing meets
-the front house, the wing's end room joins the front-house flat behind the wall through a doorway, as its big corner
+*Update, 16 December 2026 (D54):* Tom asked for the **pokój berliński**, so it's in: on every floor where a side wing meets
+a flat of the front house (not the shops on the ground floor), the wing's end room joins the front-house flat behind the wall through a doorway, as its big corner
 room with a window on the yard. A one-room wing flat there becomes the corner room whole and keeps its door to the
 wing's landing (the back stairs). Correct it if the real ones joined differently (through the kitchen side, say, or
 only on the piano nobile). The shared WC is still open.
