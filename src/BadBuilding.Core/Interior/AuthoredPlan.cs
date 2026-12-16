@@ -83,9 +83,50 @@ public sealed class PlanRect
 public sealed class AuthoredSection
 {
     public PlanRect Box { get; set; } = new();
+    /// <summary>
+    /// Which of the box's walls is the section's front (D53): 0 its V0 wall (the plan's own front, the default), 1 its
+    /// U1 wall, 2 its V1 wall, 3 its U0 wall. A courtyard tenement's wings face the yard: their staircases start at
+    /// that wall and climb away from it. The section has its own frame, the plan's turned that many quarters about
+    /// the same origin (<see cref="ToLocal(float, float)"/>); its rooms and doorways stay in the plan's frame like
+    /// every other section's, only a dogleg's <see cref="AuthoredStair.U"/> is read along the turned front.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Turn { get; set; }
     public List<AuthoredEntrance> Entrances { get; set; } = [];
     public List<AuthoredStair> Stairs { get; set; } = [];
     public List<AuthoredStorey> Storeys { get; set; } = [];
+
+    /// <summary>A point of the plan's frame in the section's own (D53): u along its front, v in from it.</summary>
+    public (float U, float V) ToLocal(float u, float v) => (Turn & 3) switch { 1 => (v, -u), 2 => (-u, -v), 3 => (-v, u), _ => (u, v) };
+
+    /// <summary>A point of the section's own frame in the plan's (D53).</summary>
+    public (float U, float V) ToPlan(float u, float v) => (Turn & 3) switch { 1 => (-v, u), 2 => (-u, -v), 3 => (v, -u), _ => (u, v) };
+
+    /// <summary>A rectangle of the plan's frame in the section's own (quarter turns keep it a rectangle).</summary>
+    public PlanRect ToLocal(PlanRect r) => Rect(ToLocal(r.U0, r.V0), ToLocal(r.U1, r.V1));
+
+    /// <summary>A rectangle of the section's own frame in the plan's.</summary>
+    public PlanRect ToPlan(PlanRect r) => Rect(ToPlan(r.U0, r.V0), ToPlan(r.U1, r.V1));
+
+    /// <summary>A dogleg's <see cref="AuthoredStair.U"/> as a u of the section's own frame, and back: the plan's u for a
+    /// section turned 0 or 2, its v for 1 or 3, negated for 2 and 3.</summary>
+    public float LocalAlong(float u) => (Turn & 3) < 2 ? u : -u;
+    public float PlanAlong(float u) => (Turn & 3) < 2 ? u : -u;
+
+    /// <summary>The section's own axes in the plan's frame: along its front, and in from it.</summary>
+    public (float U, float V) AlongAxis => ToPlan(1, 0);
+    public (float U, float V) InAxis => ToPlan(0, 1);
+
+    /// <summary>A dogleg staircase's room (the core) in the plan's frame.</summary>
+    public PlanRect Core(AuthoredStair st)
+    {
+        var lb = ToLocal(Box);
+        float u = LocalAlong(st.U), v0 = lb.V0 + 0.3f;
+        return ToPlan(new PlanRect(u - st.HalfWidth, v0, u + st.HalfWidth, v0 + st.Landing + st.Run + st.HalfLanding));
+    }
+
+    private static PlanRect Rect((float U, float V) a, (float U, float V) b) =>
+        new(MathF.Min(a.U, b.U), MathF.Min(a.V, b.V), MathF.Max(a.U, b.U), MathF.Max(a.V, b.V));
 }
 
 /// <summary>A door of the exterior used as a way in: its id (a shell entrance or shop door, <see

@@ -949,3 +949,37 @@ range along the street in front of the yard, gets one, by D49's rules, and the w
 * **Not yet (Noor, Q13):** the side and rear wings. A side wing's staircase starts at a yard door on its side, at right
   angles to the front house's, and an authored plan (D48) has one frame for all its sections; wings need a frame of
   their own per section. And the pokój berliński, the corner room joining the front house to a side wing.
+
+## D53 — Courtyard tenements: the wings (Tecton, 16 Dec 2026)
+D52 gave a courtyard tenement's front house its interior and left the wings (oficyny) closed. Now the side wings and the
+rear wing get theirs, each reached from the yard by a staircase of its own.
+* **A wing has its own yard door.** The kamienica's facade (`Entrances.Place(..., wings: true)`) gives every yard wall
+  with a wing behind it a staircase door: one per 13 m or so, in the middle bay(s). Not the front house's yard wall
+  (behind it is the street front: its staircases reach the yard through, D8), and not a wing thinner than 5.1 m (no
+  staircase fits) or deeper than 20 m (that's no wing). Existing courtyard kamienice gain these doors: their yard
+  facades change.
+* **A section can face another wall: `AuthoredSection.Turn`.** 0 to 3 quarter turns: its front is its box's V0 wall (0,
+  the plan's own front), U1 (1), V1 (2) or U0 (3). It is planned and built in its own frame, the plan's turned about
+  the same origin, so a side wing's dogleg starts at its yard door and climbs away from the yard like any other. Its
+  **rooms and doorways stay in the plan's frame**, like every section's (a quarter turn keeps rectangles rectangles),
+  so the model, the furniture and an authoring tool see one frame; only its staircases are read through the turn: a
+  dogleg's `U` is the plan's coordinate along the section's front (a v for turns 1 and 3). `ToLocal`/`ToPlan`,
+  `LocalAlong`/`PlanAlong`, `AlongAxis`/`InAxis` and `Core` do the turning for anyone else. `Turn` is written to JSON
+  only when it isn't 0: older plans read and write as before, byte for byte. `Check` refuses a turn outside 0 to 3, or
+  a turned section with anything but dogleg staircases (a house's flights have their own turn, D51).
+* **The wings' sections.** After the front house, for each yard: the **rear wing** behind it, across the yard's width
+  and on across the corners while its back stays on one line (turn 0); a **side wing** either side, from the front
+  house's back to the rear wing's front (turn 1 on the plan's low-u side, 3 on the high-u side). A wing that overlaps
+  a section already planned is left out.
+* **A wing's staircase fills its depth:** as roomy as the depth allows (D33's sizes), squeezed down to a 1.2 m landing,
+  2.1 m run and 1.2 m half landing (4.5 m inside, the 5.1 m wing). Thinner: the wing stays closed, and says why. Where
+  the wing is deeper than the roomy staircase, the space behind it is a store room off the left flat (D49's pantry).
+* **Its flats are one room deep** (single-tract, every window on the yard, the back wall a firewall or the
+  neighbour's): beside each staircase a flat whose kitchen opens off the landing, with its bathroom behind it where the
+  wing is deep enough, then the rooms in a row through it (living room, bedrooms), doors in line by the windows. A
+  side too narrow for that is a one-room flat (the room with a stove: kind living), narrower still store rooms off the
+  landing. Walls between rooms miss the windows of both long walls (the back has some where no neighbour stands
+  against it).
+* **Not yet (Noor, Q13):** the pokój berliński (the corner room joining the front house to a side wing: the corners
+  stay with the front house and the rear wing, walls between them), and the poorer rear wing's shared WC on the half
+  landing (every flat gets its own bathroom where one fits, game scale).

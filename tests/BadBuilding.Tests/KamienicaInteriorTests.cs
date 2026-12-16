@@ -182,12 +182,15 @@ public class KamienicaInteriorTests
         Assert.DoesNotContain(m.Report.Issues, i => i.Severity == Severity.Error);
         Assert.Single(s.Yards);
         var pw = Assert.Single(s.Passages);
-        // the front house only: the section ends at the yard
-        var box = Assert.Single(m.Plan!.Sections).Box;
+        // the front house ends at the yard; behind the yard the rear wing (D53); the side wings, 5 m, are too thin
+        // for a staircase and stay closed
+        Assert.Equal(2, m.Plan!.Sections.Count);
+        var box = m.Plan.Sections[0].Box;
         Assert.Equal(13f, box.V1 - box.V0, 1);
+        Assert.Equal(24f, m.Plan.Sections[1].Box.V0, 1);
         // the passage is clear on the ground floor: no room stands in it, and upstairs rooms run over it
         var (pu, _) = m.Frame.Local(new Vector2(pw.Street.X, pw.Street.Z));
-        bool Over(Room r) => r.Rects.Any(q => q.Min.X < pu + pw.Width / 2 - 0.05f && q.Max.X > pu - pw.Width / 2 + 0.05f);
+        bool Over(Room r) => r.Rects.Any(q => q.Min.X < pu + pw.Width / 2 - 0.05f && q.Max.X > pu - pw.Width / 2 + 0.05f && q.Max.Y <= box.V1);
         Assert.DoesNotContain(m.Rooms, r => r.Storey == 0 && Over(r));
         Assert.Contains(m.Rooms, r => r.Storey == 2 && Over(r));
         // and it's open at both ends: no physics across it on the ground floor
@@ -198,6 +201,62 @@ public class KamienicaInteriorTests
         Assert.DoesNotContain(m.Colliders, c => Inside(c, under));
         // flats upstairs, as in a street-front tenement
         Assert.Contains(m.Rooms, r => r.Storey == 2 && r.Kind == "kitchen");
+    }
+
+    /// <summary>The same with wings deep enough for staircases (D53): the yard 14 x 10 m, the side wings 7 m deep.</summary>
+    private static BuildingRequest Wings(ulong seed) => Courtyard(seed) with { Id = $"test:wings{seed}", Holes = [Rect(-7, -23, 7, -13)] };
+
+    [Theory]
+    [InlineData(1UL)]
+    [InlineData(2UL)]
+    [InlineData(3UL)]
+    public void The_wings_round_the_yard_get_flats_off_staircases_of_their_own(ulong seed)
+    {
+        var (_, s, m) = Make(Wings(seed));
+        Assert.DoesNotContain(m.Report.Issues, i => i.Severity == Severity.Error);
+        Assert.False(InteriorGenerator.Check(s, m.Plan!).HasErrors);
+        // the front house, the rear wing facing the yard as it does, the side wings facing it sideways
+        var secs = m.Plan!.Sections;
+        Assert.Equal([0, 0, 1, 3], secs.Select(x => x.Turn));
+        foreach (var sec in secs.Skip(1))
+        {
+            // each wing's way in is a door on the yard (from inside: the yard is in front of it)
+            var en = Assert.Single(sec.Entrances);
+            var door = s.Entrances.Single(e => e.Id == en.Door);
+            var outside = new Vector2(door.Position.X, door.Position.Z) + new Vector2(door.Out.X, door.Out.Z) * 1.5f;
+            Assert.True(BadBuilding.Geometry.Polygon.Contains(s.Yards[0], outside), $"{door.Id} doesn't open onto the yard");
+            // and it's open: no physics just inside it
+            var inside = door.Position - door.Out * 0.15f + Vector3.UnitY;
+            Assert.DoesNotContain(m.Colliders, c => Inside(c, inside));
+            // a staircase in it up every storey, with a flat beside it
+            var core = sec.Core(Assert.Single(sec.Stairs));
+            for (int st = 0; st < m.Levels; st++)
+            {
+                Assert.Contains(m.Rooms, r => r.Storey == st && r.Kind == "stair" && r.Rects[0].Min.X == core.U0 && r.Rects[0].Max.Y == core.V1);
+                Assert.Contains(m.Rooms, r => r.Storey == st && r.Flat != null && InBox(sec.Box, r));
+            }
+        }
+        // every room of a wing has a window: one room deep, all on the yard
+        foreach (var r in m.Rooms.Where(r => r.Kind is not ("stair" or "bathroom" or "storage") && secs.Skip(1).Any(x => InBox(x.Box, r))))
+            Assert.True(m.Apertures.Any(a => a.Storey == r.Storey && a.Kind == "glass" && r.Rects.Any(q => Touches(q, a))), $"{r.Id} has no window");
+        // furnished like the front house's
+        Assert.Contains(m.Furniture, f => m.Rooms.First(r => r.Id == f.Room) is var r && secs.Skip(2).Any(x => InBox(x.Box, r)));
+
+        static bool InBox(PlanRect b, Room r) => r.Rects.All(q => q.Min.X >= b.U0 && q.Max.X <= b.U1 && q.Min.Y >= b.V0 && q.Max.Y <= b.V1);
+        static bool Touches((Vector2 Min, Vector2 Max) q, Aperture a) => a.AlongU
+            ? (MathF.Abs(q.Min.Y - a.Line) < 0.02f || MathF.Abs(q.Max.Y - a.Line) < 0.02f) && a.A1 > q.Min.X && a.A0 < q.Max.X
+            : (MathF.Abs(q.Min.X - a.Line) < 0.02f || MathF.Abs(q.Max.X - a.Line) < 0.02f) && a.A1 > q.Min.Y && a.A0 < q.Max.Y;
+    }
+
+    [Fact]
+    public void A_wing_turned_the_wrong_way_is_refused()
+    {
+        var (_, s, m) = Make(Wings(1));
+        var p = m.ToAuthoredPlan();
+        p.Sections[2].Turn = 3;   // the left wing, facing the neighbour instead of the yard
+        Assert.Contains(InteriorGenerator.Check(s, p).Issues, i => i.Code == "plan.entrance");
+        p.Sections[2].Turn = 5;
+        Assert.Contains(InteriorGenerator.Check(s, p).Issues, i => i.Code == "plan.turn");
     }
 
     [Fact]

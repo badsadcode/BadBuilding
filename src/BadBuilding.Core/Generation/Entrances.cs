@@ -19,7 +19,12 @@ public static class Entrances
     /// <summary>A stairwell reaches through to the yard when the yard wall is within this of the street door (a block's depth).</summary>
     public const float ThroughDepth = 16f;
 
-    public static List<DoorSite> Place(BuildingGenerator.Context c, Func<WallEdge, int> wanted, float bay)
+    /// <summary>A courtyard wing (D53) needs this much depth behind its yard wall for a staircase (outer walls included).</summary>
+    public const float WingDepth = 5.1f;
+
+    /// <param name="wings">A courtyard tenement (D53): every yard wall with a wing behind it gets the wing's own
+    /// staircase doors, one per 13 m or so.</param>
+    public static List<DoorSite> Place(BuildingGenerator.Context c, Func<WallEdge, int> wanted, float bay, bool wings = false)
     {
         var edges = c.Site.Edges;
         var doors = new List<DoorSite>();
@@ -85,6 +90,22 @@ public static class Entrances
                 if (edges[i].Ring == h + 1 && edges[i].Length > longest) { longest = edges[i].Length; pick = i; }
             if (pick >= 0 && longest >= 2.5f) AddInBay(edges[pick], pick, 0.5f, "courtyard");
         }
+        // the wings round a tenement's yard (D53, the oficyny): each has staircases of its own, reached from the yard.
+        // Not the front house's yard wall (behind it is the street front: its staircases reach through, above), not a
+        // wing too thin for a staircase, not a block so deep it isn't a wing
+        if (wings)
+            for (int i = 0; i < edges.Count; i++)
+            {
+                var w = edges[i];
+                if (w.Ring == 0 || w.Length < 6f || !Passages.IsCourtyard(c, w.Ring - 1, out _) || doors.Any(d => d.Edge == i)) continue;
+                var o = w.A + w.Dir * (w.Length * 0.5f);
+                int hit = -1; float best = 20f;
+                for (int j = 0; j < edges.Count; j++)
+                    if (j != i && Passages.Ray(o, -w.Out, edges[j].A, edges[j].B) is { } t && t > 0.05f && t < best) { best = t; hit = j; }
+                if (hit < 0 || best < WingDepth || edges[hit].Ring == 0 && edges[hit].Exposure == Exposure.Street) continue;
+                int n = Math.Clamp((int)MathF.Round(w.Length / 13f), 1, 3);
+                for (int k = 0; k < n; k++) AddInBay(w, i, (k + 0.5f) / n, "courtyard");
+            }
         return doors;
 
         // a door in the bay at fraction f along the edge, or the nearest free bay to it
