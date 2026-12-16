@@ -83,6 +83,21 @@ public sealed class InteriorModel
     public Dictionary<string, MaterialDef> Materials { get; } = new(StringComparer.Ordinal);
     public ValidationReport Report { get; } = new();
 
+    /// <summary>The plan this interior was built from (D48), generated or authored.</summary>
+    public AuthoredPlan? Plan { get; internal set; }
+
+    /// <summary>The interior's floor plan as authorable data (D48): a copy of the plan it was built from, with each
+    /// room's kind as the model has it now (a tool may have changed kinds on <see cref="Rooms"/>). Edit it and hand it
+    /// to <see cref="InteriorGenerator.Generate(Shell, AuthoredPlan, out string)"/>.</summary>
+    public AuthoredPlan ToAuthoredPlan()
+    {
+        var p = Plan?.Clone() ?? throw new InvalidOperationException("this interior has no plan");
+        var kinds = Rooms.ToDictionary(r => r.Id, r => r.Kind);
+        foreach (var r in p.Sections.SelectMany(x => x.Storeys).SelectMany(x => x.Rooms))
+            if (kinds.TryGetValue(r.Id, out var k)) r.Kind = k;
+        return p;
+    }
+
     /// <summary>The plan as JSON (rooms as rectangles in the frame, doorways, the footprint, the openings by side, the
     /// report): for the CLI's plan drawings and a game's debug dumps.</summary>
     public string PlanJson(string style)
