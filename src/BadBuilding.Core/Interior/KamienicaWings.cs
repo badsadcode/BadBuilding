@@ -14,6 +14,10 @@ public static partial class InteriorGenerator
         private AuthoredPlan? _wingPlan;   // the plan the wings join (its front house planned already)
         private int _fronts;               // how many of its sections are the street-front house's
 
+        // the shared WC on the landing (D55): its size, and the landing long enough for its door and a flat's beside it
+        private const float WcW = 1.6f, WcD = 1.7f, WcLanding = 3.0f;
+        private bool _wc;                  // this wing's staircases have a shared WC on every landing
+
         private const float WingKitchen = 3.2f, WingRoom = 4.2f, WingRoomMin = 2.8f, WingFlatMin = 3.0f, WingBath = 2.1f;
 
         /// <summary>The wings round each courtyard: the rear wing across the yard's back (and the corners beside it),
@@ -112,7 +116,14 @@ public static partial class InteriorGenerator
             // the staircase runs the wing's depth: roomy as far as it goes, squeezed to the least that climbs
             float depth = _v1 - _v0, least = Tight.Landing + Tight.Run + Tight.Half, want = Roomy.Landing + Roomy.Run + Roomy.Half;
             if (depth < 1.2f + 2.1f + 1.2f) { whys.Add($"{what} {_depth - _vF:0.0} m deep: too thin for a staircase"); return; }
-            if (depth < least) (Landing, StairRun, HalfLanding) = (1.2f, depth - 2.4f, 1.2f);
+            // a wing's flats share a WC on the landing (D55) where the landing can be long enough for its door
+            _wc = depth >= WcLanding + 2.1f + 1.2f;
+            if (_wc)
+            {
+                float t = Math.Clamp((depth - WcLanding - 3.3f) / (Roomy.Run + Roomy.Half - 3.3f), 0f, 1f);
+                (Landing, StairRun, HalfLanding) = (WcLanding, 2.1f + (Roomy.Run - 2.1f) * t, 1.2f + (Roomy.Half - 1.2f) * t);
+            }
+            else if (depth < least) (Landing, StairRun, HalfLanding) = (1.2f, depth - 2.4f, 1.2f);
             else
             {
                 float t = Math.Clamp((depth - least) / (want - least), 0f, 1f);
@@ -226,17 +237,41 @@ public static partial class InteriorGenerator
                 float e = _cores[i];
                 string core = $"{_id}/s{st}/c{_coreBase + i}/stair";
                 _rooms.Add(new RoomPlan(core, "stair", null, [(new Vector2(e - CoreHalf, _v0), new Vector2(e + CoreHalf, _dc))]));
-                WingSide(st, _coreBase + i, e, -1, e - CoreHalf - bounds[i], core);
-                WingSide(st, _coreBase + i, e, +1, bounds[i + 1] - (e + CoreHalf), core);
+                // the shared WC on the right of the landing, else the left: a side with a flat to give it the room.
+                // Where neither has a place for it clear of the windows, the flats keep bathrooms of their own
+                float wl = e - CoreHalf - bounds[i], wr = bounds[i + 1] - (e + CoreHalf);
+                int ci = _coreBase + i;
+                int nr = _rooms.Count, nd = _doors.Count;
+                bool done = false;
+                if (_wc)
+                    foreach (int sd in new[] { 1, -1 })
+                    {
+                        if (WingSide(st, ci, e, sd, sd > 0 ? wr : wl, core, wc: true, shared: true))
+                        {
+                            WingSide(st, ci, e, -sd, sd > 0 ? wl : wr, core, wc: false, shared: true);
+                            done = true;
+                            break;
+                        }
+                        _rooms.RemoveRange(nr, _rooms.Count - nr);
+                        _doors.RemoveRange(nd, _doors.Count - nd);
+                    }
+                if (!done)
+                {
+                    WingSide(st, ci, e, -1, wl, core, wc: false, shared: false);
+                    WingSide(st, ci, e, +1, wr, core, wc: false, shared: false);
+                }
             }
         }
 
         /// <summary>The part of a wing's storey beside a staircase, <paramref name="width"/> from the staircase wall: a
-        /// flat one room deep (the kitchen off the landing with a bathroom behind it, then the rooms in a row, doors in
-        /// line by the windows), a one-room flat where it's narrow, store rooms where it's narrower.</summary>
-        private void WingSide(int st, int ci, float e, int side, float width, string core)
+        /// flat one room deep (the kitchen off the landing, a bathroom behind it where the wing has no shared WC, then the
+        /// rooms in a row, doors in line by the windows), a one-room flat where it's narrow, store rooms where it's
+        /// narrower. With <paramref name="wc"/> the landing's shared WC (D55) takes the flat's corner by the yard wall,
+        /// its door nearer the yard door than the flat's.</summary>
+        /// <returns>Whether the shared WC is in it (asked for with <paramref name="wc"/>, it may not fit).</returns>
+        private bool WingSide(int st, int ci, float e, int side, float width, string core, bool wc, bool shared)
         {
-            if (width < 1.2f) return;
+            if (width < 1.2f) return false;
             string id = $"{_id}/s{st}/c{ci}/{(side < 0 ? "L" : "R")}";
             float cw = e + side * CoreHalf;
             float U(float x) => cw + side * x;
@@ -256,7 +291,7 @@ public static partial class InteriorGenerator
             {
                 var sr = Add($"{id}/storage0", "storage", null, R(0, width, _v0, _v1));
                 Door(false, cw, landing, MathF.Min(SmallDoor, landW), core, sr.Id);
-                return;
+                return false;
             }
             // a wall's place near x, leaving min either side, clear of the windows: a wing's rooms run from the yard
             // wall to the back wall, so of both (the back has windows where no neighbour stands against it)
@@ -286,15 +321,32 @@ public static partial class InteriorGenerator
             }
             xs.Add(width);
 
+            // the shared WC: in the corner by the yard wall and the landing, the first room round it (an L)
+            // 1.2 to 2.3 m wide, as near 1.6 as its wall can be and miss the windows (a WC, not a bathroom: under 2.5 m²
+            // is fine, Validate lets it be)
+            float ww = 0;
+            if (wc)
+            {
+                // its side wall meets the yard wall only (it stops at the WC's back, well short of the back wall)
+                bool Blocked(float x) => _kamOpen.Any(o => o.Side == 0 && o.St == st && U(x) > o.A0 - 0.15f && U(x) < o.A1 + 0.15f);
+                float most = MathF.Min(2.3f, xs[1] - 0.9f);
+                for (float d = 0; d <= 0.8f && ww == 0; d += 0.05f)
+                    foreach (float x in new[] { WcW + d, WcW - d })
+                        if (x >= 1.2f - 1e-3f && x <= most && !Blocked(x)) { ww = x; break; }
+                if (ww == 0) return false;   // no wall clear of the windows: no WC on this side
+            }
+            float vw = _v0 + WcD;
+            (Vector2, Vector2)[] First(float x1, float v1) => wc ? [R(ww, x1, _v0, v1), R(0, ww, vw, v1)] : [R(0, x1, _v0, v1)];
+
             var rooms = new List<RoomPlan>();
             if (xs.Count == 2)
-                rooms.Add(Add($"{id}/living0", "living", id, R(0, width, _v0, _v1)));   // a room with a stove: the whole flat
+                rooms.Add(Add($"{id}/living0", "living", id, First(width, _v1)));   // a room with a stove: the whole flat
             else
             {
-                // the kitchen at the landing door, its bathroom behind it where the wing is deep enough
-                bool bath = _v1 - _v0 - WingBath >= 2.4f && xs[1] >= SmallDoor + 0.6f;
+                // the kitchen at the landing door, its bathroom behind it where the wing is deep enough and has no WC
+                bool bath = !shared && _v1 - _v0 - WingBath >= 2.4f && xs[1] >= SmallDoor + 0.6f;
                 float vb = _v1 - WingBath;
-                var k = Add($"{id}/kitchen0", "kitchen", id, R(0, xs[1], _v0, bath ? vb : _v1));
+                var k = Add($"{id}/kitchen0", "kitchen", id, First(xs[1], bath ? vb : _v1));
                 rooms.Add(k);
                 if (bath)
                 {
@@ -304,10 +356,18 @@ public static partial class InteriorGenerator
                 for (int j = 1; j + 1 < xs.Count; j++)
                     rooms.Add(Add($"{id}/{(j == 1 ? "living0" : $"bedroom{j - 2}")}", j == 1 ? "living" : "bedroom", id, R(xs[j], xs[j + 1], _v0, _v1)));
             }
-            Door(false, cw, landing, landW, core, rooms[0].Id);
+            if (wc)
+            {
+                // the WC's door by the yard door, the flat's beyond it (the landing is long enough for both)
+                var w = Add($"{_id}/s{st}/c{ci}/wc", "bathroom", null, R(0, ww, _v0, vw));
+                Door(false, cw, _v0 + 0.15f + SmallDoor * 0.5f, SmallDoor, core, w.Id);
+                Door(false, cw, vw + 0.15f + SmallDoor * 0.5f, SmallDoor, core, rooms[0].Id);
+            }
+            else Door(false, cw, landing, landW, core, rooms[0].Id);
             for (int j = 1; j < rooms.Count; j++)
                 Door(false, U(xs[j]), _v0 + 1.0f, DoorWidth, rooms[j - 1].Id, rooms[j].Id);
             if (behind) BehindStairs(e, $"{id}/storage0", id, "storage");
+            return wc;
         }
     }
 }

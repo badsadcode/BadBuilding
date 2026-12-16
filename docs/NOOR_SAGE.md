@@ -129,6 +129,11 @@ room with a window on the yard. A one-room wing flat there becomes the corner ro
 wing's landing (the back stairs). Correct it if the real ones joined differently (through the kitchen side, say, or
 only on the piano nobile). The shared WC is still open.
 
+*Update, 16 December 2026 (D55):* the shared WC is in, Tom's way: **on the landing**, not the half landing (that needs
+rooms between storeys, which can come later). Every landing in a wing deep enough for it has one WC by the yard wall,
+and the wings' flats have no bathrooms of their own; shallower wings keep them. Should the front house's top floor
+(the poorest flats up there) share one too, or the rear wing only?
+
 ### Q11 — L-shaped and extended houses
 A house that isn't nearly a rectangle (an L, a T, a house with an extension) gets a flat roof for now. My plan for
 them, from your "houses extended over time": split the footprint into rectangular wings, the main body plus

@@ -280,6 +280,39 @@ public class KamienicaInteriorTests
         Assert.DoesNotContain(through, d => secs[home[d.From]].Turn == 0 && home[d.From] != 0 || secs[home[d.To]].Turn == 0 && home[d.To] != 0);
     }
 
+    [Theory]
+    [InlineData(1UL)]
+    [InlineData(2UL)]
+    [InlineData(3UL)]
+    public void The_wings_flats_share_a_WC_off_the_landing(ulong seed)
+    {
+        var (_, s, m) = Make(Wings(seed));
+        Assert.False(InteriorGenerator.Check(s, m.Plan!).HasErrors);
+        var rooms = m.Rooms.ToDictionary(r => r.Id);
+        foreach (var sec in m.Plan!.Sections.Skip(1))
+            foreach (var sto in sec.Storeys)
+            {
+                var stair = sto.Rooms.Single(r => r.Kind == "stair");
+                // one WC a landing, nobody's own: its only door is onto the landing
+                var wcs = sto.Rooms.Where(r => r.Kind == "bathroom" && r.Flat == null).ToList();
+                var wc = Assert.Single(wcs);
+                var doors = m.Doors.Where(d => d.From == wc.Id || d.To == wc.Id).ToList();
+                Assert.Equal(stair.Id, Assert.Single(doors) is var d && d.From == wc.Id ? d.To : d.From);
+                Assert.True(rooms[wc.Id].Area >= 2.0f);
+                // its walls miss the windows of the walls they meet
+                var q = rooms[wc.Id].Rects[0];
+                foreach (var a in m.Apertures.Where(a => a.Storey == sto.Storey && a.Kind == "glass"))
+                    foreach (float x in a.AlongU ? new[] { q.Min.X, q.Max.X } : new[] { q.Min.Y, q.Max.Y })
+                    {
+                        bool meets = a.AlongU ? MathF.Abs(q.Min.Y - a.Line) < 0.02f || MathF.Abs(q.Max.Y - a.Line) < 0.02f
+                                              : MathF.Abs(q.Min.X - a.Line) < 0.02f || MathF.Abs(q.Max.X - a.Line) < 0.02f;
+                        Assert.False(meets && x > a.A0 + 0.05f && x < a.A1 - 0.05f, $"{wc.Id}'s wall at {x} runs into a window");
+                    }
+                // and the wing's flats have no bathrooms of their own
+                Assert.DoesNotContain(sto.Rooms, r => r.Kind == "bathroom" && r.Flat != null);
+            }
+    }
+
     [Fact]
     public void A_doorway_between_sections_stands_on_their_shared_line_and_has_no_leaf()
     {

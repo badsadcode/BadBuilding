@@ -1006,3 +1006,19 @@ the real ones.
   kuchenne schody). None where the front house has no flat behind the wall (shops on the ground floor).
 * **Not yet:** a door leaf in a doorway between sections; the user drawing one (Tecton can't: the rooms are two outer
   walls apart); the poorer wings' shared WC (Noor, Q13).
+
+## D55 — The wings' shared WC (Tecton, 16 Dec 2026)
+The oficyny were the poorer part of a courtyard tenement, and their flats often had no WC of their own: one on the
+staircase served the floor. Now a wing's flats (D53) share a WC off the landing instead of each having a bathroom.
+* **On the landing, not the half landing.** Tom's choice: a WC on the real half landing needs a room whose floor is
+  between storeys, which BadBuilding doesn't build; this one is at floor level, its door off the landing. The half
+  landing can come later.
+* **A longer landing.** The landing's side wall takes two doors: the WC's, nearer the yard door, and the flat's beyond
+  it. So a wing whose staircases have a WC gets a 3 m landing (the run and half landing as roomy as the rest allows,
+  down to 2.1 and 1.2 m): a wing at least 6.9 m deep (6.3 m inside). Shallower, the flats keep their own bathrooms.
+* **In the flat's corner.** The WC (kind bathroom, no flat: shared) takes the corner by the yard wall and the landing,
+  1.7 m deep and 1.2 to 2.3 m wide, as near 1.6 m as its side wall can stand and miss the yard's windows; the first
+  room of the flat (the kitchen, or a one-room flat's room) wraps round it as an L. On the landing's right, else its
+  left; where neither side has a place for it, that landing has none and its two flats keep their bathrooms.
+* **Small is fine.** A shared WC can be under 2.5 m²: `Validate` doesn't call it a tiny room.
+* The pokój berliński (D54) still works with the L-shaped rooms; the WC stays on the landing, nobody's.
