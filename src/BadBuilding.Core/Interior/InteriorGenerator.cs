@@ -140,6 +140,8 @@ public static partial class InteriorGenerator
             // that line and stays deep enough, and only as deep as its shallowest part. Stepped slabs give up the steps
             // (rooms there are blind at the back, the space behind is left solid) instead of having no interior at all.
             var local = ring.Select(p => _f.Local(p)).ToList();
+            // a courtyard's walls count too (D52): the front house ends at the yard
+            var yards = s.Yards.Select(y => y.Select(p => _f.Local(p)).ToList()).ToList();
             float uLo = local.Min(p => p.U), uHi = local.Max(p => p.U);
             const float step = 0.5f;
             int ns = Math.Max(1, (int)((uHi - uLo) / step));
@@ -148,12 +150,13 @@ public static partial class InteriorGenerator
             {
                 float u = uLo + (k + 0.5f) * (uHi - uLo) / ns;
                 var xs = new List<float>();
-                for (int i = 0; i < n; i++)
-                {
-                    var (pa, pb) = (local[i], local[(i + 1) % n]);
-                    if ((pa.U <= u) == (pb.U <= u)) continue;
-                    xs.Add(pa.V + (u - pa.U) / (pb.U - pa.U) * (pb.V - pa.V));
-                }
+                foreach (var rg in yards.Prepend(local))
+                    for (int i = 0; i < rg.Count; i++)
+                    {
+                        var (pa, pb) = (rg[i], rg[(i + 1) % rg.Count]);
+                        if ((pa.U <= u) == (pb.U <= u)) continue;
+                        xs.Add(pa.V + (u - pa.U) / (pb.U - pa.U) * (pb.V - pa.V));
+                    }
                 xs.Sort();
                 // the front-most piece of the outline across this line: its front and back
                 lo[k] = float.MaxValue; hi[k] = float.MinValue;
@@ -220,6 +223,7 @@ public static partial class InteriorGenerator
                 if (kam)
                 {
                     KamSection();
+                    KamPassages();
                     bool Hits(float half) => _cores.Any(e => _kamOpen.Any(o => o.Side == 0 && (e - half > o.A0 - 0.15f && e - half < o.A1 + 0.15f || e + half > o.A0 - 0.15f && e + half < o.A1 + 0.15f)));
                     if (CoreHalf > TightPlan.Core && Hits(CoreHalf) && !Hits(TightPlan.Core)) (CoreHalf, Hall, MinFlat) = TightPlan;
                 }
@@ -284,6 +288,12 @@ public static partial class InteriorGenerator
                 }
                 _segOpen.Add((side, a0, a1, o.Y0, o.Y1, kind));
             }
+            // a passage through the ground floor into the courtyard (D52): open at the street and at the yard, no room in it
+            foreach (var pw in PassagesHere())
+            {
+                _segOpen.Add((0, pw.U0, pw.U1, pw.Y0, pw.Y1, "passage"));
+                if (pw.Yard is { } y) _segOpen.Add((1, y.U0, y.U1, pw.Y0, pw.Y1, "passage"));
+            }
             // loggias (D36): a recess in the wall from the floor to 0.3 m under the next, the glass at its back
             foreach (var lg in s.Balconies.Where(b => b.Loggia))
             {
@@ -295,6 +305,22 @@ public static partial class InteriorGenerator
                 float along = side < 2 ? lu : lv;
                 _segOpen.Add((side, along - lg.Width * 0.5f, along + lg.Width * 0.5f, lg.Position.Y, lg.Position.Y + s.StoreyHeight - 0.3f, "loggia"));
             }
+        }
+
+        /// <summary>The courtyard passages through this section's ground floor (D52): their span on the front wall, the
+        /// span where they come out on the back wall (when that's the yard wall), and their floor and ceiling.</summary>
+        private List<(float U0, float U1, (float U0, float U1)? Yard, float Y0, float Y1)> PassagesHere()
+        {
+            var res = new List<(float, float, (float, float)?, float, float)>();
+            foreach (var pw in s.Passages)
+            {
+                var (su, sv) = _f.Local(new Vector2(pw.Street.X, pw.Street.Z));
+                if (MathF.Abs(sv - _vF) > 0.7f || su < _uMin || su > _uMax) continue;
+                var (yu, yv) = _f.Local(new Vector2(pw.Yard.X, pw.Yard.Z));
+                (float, float)? yard = MathF.Abs(yv - _depth) < 0.7f ? (yu - pw.Width * 0.5f, yu + pw.Width * 0.5f) : null;
+                res.Add((su - pw.Width * 0.5f, su + pw.Width * 0.5f, yard, MathF.Min(pw.Street.Y, F(0)), pw.Ceiling));
+            }
+            return res;
         }
 
         /// <summary>The way into a shop (D49): wider than the exterior's 0.95 m door, to game scale (D11).</summary>
@@ -686,7 +712,7 @@ public static partial class InteriorGenerator
                 var holes = _segOpen.Where(o => o.Side == side && MathF.Min(o.Y1, c) - MathF.Max(o.Y0, f) > 0.3f)
                                      // a hair inside the exterior's hole, so the interior's reveals run out to the facade in
                                      // front of the exterior's own instead of leaving a crack where they meet (D83)
-                                     .Select(o => new Hole(o.A0 + Inset, o.A1 - Inset, o.Kind is "door" or "balcony_door" ? MathF.Max(o.Y0, f) : MathF.Max(o.Y0, f) + Inset, MathF.Min(o.Y1, c) - Inset, o.Kind)).ToList();
+                                     .Select(o => new Hole(o.A0 + Inset, o.A1 - Inset, o.Kind is "door" or "balcony_door" or "passage" ? MathF.Max(o.Y0, f) : MathF.Max(o.Y0, f) + Inset, MathF.Min(o.Y1, c) - Inset, o.Kind)).ToList();
                 // break at holes and room corners
                 var cols = new SortedSet<float> { a0, a1 };
                 foreach (var h in holes) { cols.Add(h.A0); cols.Add(h.A1); }
@@ -731,7 +757,7 @@ public static partial class InteriorGenerator
                 }
                 // physics: the whole wall, glass and all, with only the street doors left open
                 float px = a0;
-                foreach (var h in holes.Where(h => h.Kind is "door" or "balcony_door" or "loggia").OrderBy(h => h.A0))
+                foreach (var h in holes.Where(h => h.Kind is "door" or "balcony_door" or "loggia" or "passage").OrderBy(h => h.A0))
                 {
                     Box(alongU, MathF.Min(facade, inner), MathF.Max(facade, inner), px, h.A0, y0, y1);
                     Box(alongU, MathF.Min(facade, inner), MathF.Max(facade, inner), h.A0, h.A1, h.Y1, y1);

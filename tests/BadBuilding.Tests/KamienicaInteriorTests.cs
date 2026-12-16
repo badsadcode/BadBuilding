@@ -142,10 +142,13 @@ public class KamienicaInteriorTests
         var (_, _, narrow) = Make(Tenement(1, w: 12, d: 10, levels: 3));
         Assert.Contains(narrow.Rooms, r => r.Kind == "stair");
         Assert.DoesNotContain(narrow.Report.Issues, i => i.Severity == Severity.Error);
-        // a courtyard tenement (holes) has no interior yet (D49: the oficyny come next)
+        // a courtyard tenement (D52): its front house gets an interior, or, as here with the yard only 8 m behind the
+        // street (too shallow for a front house with flats), none and why; the oficyny come later
         var court = Tenement(1, w: 26, d: 26) with { Holes = [Rect(-6, -20, 6, -8)] };
         var b = BuildingGenerator.Generate(court);
-        Assert.Null(Shell.Of(b));
+        var cs = Shell.Of(b);
+        Assert.NotNull(cs);
+        Assert.True(InteriorGenerator.Generate(cs!, out var cwhy) != null || !string.IsNullOrEmpty(cwhy));
         // too deep for one section (over 20 m with no yard): no interior, and why
         var deep = BuildingGenerator.Generate(Tenement(1, w: 16, d: 26));
         if (deep.Plan!.Style == "kamienica" && Shell.Of(deep) is { } ds)
@@ -160,5 +163,45 @@ public class KamienicaInteriorTests
         var d = p - c.Centre;
         var z = Vector3.Cross(c.AxisX, c.AxisY);
         return MathF.Abs(Vector3.Dot(d, c.AxisX)) < c.Half.X && MathF.Abs(Vector3.Dot(d, c.AxisY)) < c.Half.Y && MathF.Abs(Vector3.Dot(d, z)) < c.Half.Z;
+    }
+
+    /// <summary>A courtyard tenement (D52): 28 x 30 m round an 18 x 11 m yard, between neighbours, the street to the south.</summary>
+    private static BuildingRequest Courtyard(ulong seed) => new()
+    {
+        Id = $"test:yard{seed}", Seed = seed, Outer = Rect(-14, -30, 14, 0), Holes = [Rect(-9, -24, 9, -13)], Type = "apartments", Levels = 5,
+        StartYear = 1905, Neighbours = [Rect(-34, -30, -14, 0), Rect(14, -30, 34, 0)], Streets = [new StreetLine([new(-60, 8), new(60, 8)])],
+    };
+
+    [Theory]
+    [InlineData(1UL)]
+    [InlineData(2UL)]
+    [InlineData(3UL)]
+    public void A_courtyard_tenements_front_house_gets_its_interior_round_the_brama(ulong seed)
+    {
+        var (b, s, m) = Make(Courtyard(seed));
+        Assert.DoesNotContain(m.Report.Issues, i => i.Severity == Severity.Error);
+        Assert.Single(s.Yards);
+        var pw = Assert.Single(s.Passages);
+        // the front house only: the section ends at the yard
+        var box = Assert.Single(m.Plan!.Sections).Box;
+        Assert.Equal(13f, box.V1 - box.V0, 1);
+        // the passage is clear on the ground floor: no room stands in it, and upstairs rooms run over it
+        var (pu, _) = m.Frame.Local(new Vector2(pw.Street.X, pw.Street.Z));
+        bool Over(Room r) => r.Rects.Any(q => q.Min.X < pu + pw.Width / 2 - 0.05f && q.Max.X > pu - pw.Width / 2 + 0.05f);
+        Assert.DoesNotContain(m.Rooms, r => r.Storey == 0 && Over(r));
+        Assert.Contains(m.Rooms, r => r.Storey == 2 && Over(r));
+        // and it's open at both ends: no physics across it on the ground floor
+        var streetEnd = new Vector3(pw.Street.X, m.Floor + 1, pw.Street.Z) - new Vector3(m.Frame.In.X, 0, m.Frame.In.Y) * 0.15f;
+        Assert.DoesNotContain(m.Colliders, c => Inside(c, streetEnd));
+        // flats upstairs, as in a street-front tenement
+        Assert.Contains(m.Rooms, r => r.Storey == 2 && r.Kind == "kitchen");
+    }
+
+    [Fact]
+    public void Other_courtyard_buildings_still_get_no_interior()
+    {
+        var r = Courtyard(1) with { Id = "test:yardblock", Type = "apartments", StartYear = 1975 };
+        var b = BuildingGenerator.Generate(r);
+        if (b.Plan!.Style != "kamienica") Assert.Null(Shell.Of(b));
     }
 }
