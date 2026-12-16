@@ -809,3 +809,104 @@ metal, concrete, felt, floorboards, tiles, wallpaper, lino, stone, or none (glas
   needs it.
 * Tests (`SurfacesTests`): every material of eight styles resolves to a known surface (decayed ones too), the
   defaults are right, and cottages come in both wood and plaster.
+
+## D48 — Authored floor plans: plan, check, build (Tecton, 16 Dec 2026)
+Tecton (the authoring studio, github.com/badsadcode/Tecton) could rename rooms, change their kinds and move furniture,
+but it couldn't move a wall, merge or split rooms or add a door (Tecton's T26): the interior's geometry came from the
+generator's private room plan. Now the plan is public data, and the generator builds every interior from a plan.
+* **The plan** (`Interior/AuthoredPlan.cs`, plain classes, JSON with `ToJson` / `FromJson`):
+  * `AuthoredPlan`: `Version` (1), `Building`, `Archetype` (`block`, `house`, `kamienica`), `Frame` (origin and u
+    axis in building space), `Levels`, `Sections`.
+  * `AuthoredSection`: `Box` (the outer walls' facade lines; rooms stand 0.3 m inside), `Entrances` (a door of the
+    shell by id, and the ground-floor room it opens into), `Stairs`, `Storeys`.
+  * `AuthoredStair`: `dogleg` (blocks and tenements: centre `U`, `HalfWidth`, `Landing`, `Run`, `HalfLanding`, from
+    the section's front wall, needing a room of kind `stair` with exactly that rectangle on every storey) or
+    `straight` (houses: `Flight` rectangle, `Steps`, `WallAtU0`).
+  * `AuthoredStorey`: `Rooms` (`Id`, `Kind`, `Flat`, `Rects` in the frame, like `Room.Rects`) and `Doors` (`From`,
+    `To`, `AlongU`, `Line`, `At`, `Width`, `Height`, `Leaf`).
+* **The API:**
+  * `InteriorGenerator.Plan(shell, out why)`: the plan the generator would build.
+  * `InteriorModel.ToAuthoredPlan()`: the plan a model was built from, with room kinds as the model has them now.
+  * `InteriorGenerator.Check(shell, plan)`: the plan's report.
+  * `InteriorGenerator.Generate(shell, plan, out why)`: the model, or null and the errors.
+  * `Generate(shell)` is now `Plan` then the same build. `Shell.Of`, `Generate(shell)` and `Generate(shell, out why)`
+    are unchanged for Baltic Drive.
+* **The check** (codes `plan.*`):
+  * Errors:
+    * `version`, `archetype`, `frame`, `levels`, `sections`, `storeys`.
+    * `outside`: a box outside the footprint, or a room outside its section's walls.
+    * `overlap`, `room_id`, `room_rect`.
+    * `stair`: a staircase without its room on some storey, mixed sizes in a section, a flight not inside one room,
+      too steep.
+    * `entrance`: an unknown door, a door not on the front wall or not opening into its room.
+    * `door_rooms`, `door_size` (game scale, D11: 1.1 × 2.2 m at least).
+    * `door_wall`: not on a wall between its two rooms all along its width.
+    * `door_overlap`.
+    * `door_stair`: into a staircase other than at its landing, or onto a flight's side.
+    * `unreachable`: a room no way in reaches through doors and stairs.
+  * Warnings:
+    * `window_blocked`: a wall between two rooms meets an outer wall inside a window. The generator's own block and
+      house plans do this often (their rooms fall where they fall behind the windows, D33), so it stays a warning.
+    * `room_kind`: a kind the furnisher doesn't know.
+    * `building`: made for another building.
+* **The round trip:** generate → `ToAuthoredPlan` → JSON → `Generate(shell, plan)` gives the same mesh (float for
+  float), colliders, rooms, doors, markers, apertures and furniture. The authored path's report also carries the
+  check's warnings. Every generated plan passes the check without errors.
+* Blocks are byte-identical to before; houses too, except their `sections` metric now reads 1 (it read 0).
+* Tests (`AuthoredPlanTests`):
+  * Round trips for slabs, a deep block, an L-block, houses of one and two storeys and a ruin.
+  * JSON is exact, and generated plans pass the check.
+  * Edits build: two rooms merged, a room split with a door between, a wall moved and a door added, a kind changed
+    on the model, a block flat reshaped.
+  * One refusal per error code, and the `window_blocked` warning.
+* Not yet: staircases change position, not shape; entrances are the exterior's doors, so a plan can't add a street
+  door; one straight flight per house; L-shaped sections.
+
+## D49 — Kamienica interiors, first cut: the street-front tenement (Tecton, 16 Dec 2026)
+The kamienica (D9, D10, D13) had no interior. Now `Shell.Of` takes it (`Shell.Styles` adds `kamienica`), still
+without holes, and `Interior/KamienicaInterior.cs` plans it on the block's sections and dogleg staircases (archetype
+`kamienica` in the plan, D48). Rules proposed to Noor in NOOR_SAGE.md Q13.
+* **The staircase** is behind the street door (the door's bay), roomy where the depth allows (D34). It narrows
+  (D37) when the roomy one would run into the windows or shop fronts of the bays beside it.
+* **A flat each side of the landing:**
+  * a hall along the staircase, its outer wall moved to miss the street windows (1.5 to 2.8 m wide; the tight hall
+    in a narrow flat);
+  * the street rooms, 4.2–6 m deep, in an **enfilade**: the salon by the hall, then bedrooms, about 4.8 m wide
+    (3 m at least), their doors in line 1 m from the windows; the walls between them on the piers between windows;
+  * a corridor behind the street rooms (the last one also opens onto it);
+  * on the yard: bathroom, kitchen and a maid's room (służbówka) where there's room, their walls between the yard
+    windows;
+  * the left flat's pantry behind the staircase, off its kitchen or hall;
+  * shallow houses: the kitchen off the hall, the bathroom through it, a back room through the street room before it.
+* **Narrow sides:** a 14 m tenement gives a room and a kitchen each side (pokój z kuchnią); a side too narrow for a
+  flat gives store rooms off the landing.
+* **Shops** (D10) on the ground floor, where the facade has open shop fronts:
+  * one shop per open shop door, split on the piers between their fronts, each with a back room;
+  * the shop by the staircase also opens onto the landing; shuttered fronts join the next shop;
+  * furnished with a counter (`shop_counter`, loot `till`), shelves and, in a big one, a display stand.
+* **The shell knows the shop doors** (`Shell.ShopDoors`, from the `shop_entrance` markers). The exterior draws the
+  shop's door and stall riser as boxes in front of the display window, and these read back as door openings; the
+  interior ignores them. A shop door the plan uses opens the window from the floor (1.15 m, centred on the drawn door,
+  kept inside the window), with a way up from the pavement like the street doors'.
+* **No windows on party walls** (D4: the facade makes none). The attic (D13) isn't a storey and stays closed.
+* **Gallery:**
+  * buildings with an interior also write `<name>.interior.glb` (rooms and furniture, same pivot);
+  * the 3D view has a cutaway button that slices exterior and interior 1.6 m above each storey's floor;
+  * new sample `synthetic_kamienica_shops`.
+* Tests (`KamienicaInteriorTests`):
+  * a staircase and flats on every storey;
+  * the enfilade, and kitchens and bathrooms off the street;
+  * every room reached, no flat through another;
+  * shops with back rooms and open doorways (no collider in them);
+  * party walls blind and no wall in a window across tenements 14–23 m wide and 11–16 m deep;
+  * a byte-identical round trip.
+* **Limits:**
+  * no courtyard tenements yet (holes: `Shell.Of` still returns null);
+  * one section 8.5–20 m deep, so a 26 m deep tenement gets none (with a reason);
+  * doors off the front wall stay shut;
+  * the staircase is the block's (behind the door, not at the back with a sień);
+  * no brama inside;
+  * the samples' real tenements: 3 of the 6 without courtyards plan.
+* **Next:** courtyard buildings, i.e. the front house past the brama, and the oficyny (side and rear wings) reached
+  from the yard staircases (D7, D8). Each wing a section of its own with its staircase at the yard door, and smaller
+  flats. Noor's answer to Q13 first.

@@ -38,12 +38,14 @@ public sealed record Shell
     public required IReadOnlyList<EntranceDoor> Entrances { get; init; }
     public required IReadOnlyList<Opening> Openings { get; init; }
     public IReadOnlyList<BalconySite> Balconies { get; init; } = [];
+    /// <summary>The shops' doors (D49): a kamienica's shop fronts, each a way into its shop when a plan uses it.</summary>
+    public IReadOnlyList<EntranceDoor> ShopDoors { get; init; } = [];
     /// <summary>How abandoned the building is (D46), and where its roof has fallen in (centre on the roof, radius).</summary>
     public float Decay { get; init; }
     public IReadOnlyList<(Vector3 Centre, float Radius)> RoofHoles { get; init; } = [];
 
-    /// <summary>The styles whose buildings get interiors so far (D33: blocks of flats with staircases; D45: houses).</summary>
-    public static readonly HashSet<string> Styles = ["prl_block", "apartments", "house"];
+    /// <summary>The styles whose buildings get interiors so far (D33: blocks of flats with staircases; D45: houses; D49: street-front tenements).</summary>
+    public static readonly HashSet<string> Styles = ["prl_block", "apartments", "house", "kamienica"];
 
     /// <summary>The shell of a generated building, or null when it can't have an interior yet (style, holes, a part
     /// in the air, no entrance, a single storey).</summary>
@@ -66,6 +68,7 @@ public sealed record Shell
             StoreyHeight = plan.StoreyHeight,
             Levels = plan.Levels.Value,
             Entrances = doors,
+            ShopDoors = b.Markers.Where(m => m.Kind == "shop_entrance").Select(m => new EntranceDoor(m.Id, m.Position, m.Direction)).ToList(),
             Openings = OpeningsOf(b),
             Decay = b.Request.Decay,
             RoofHoles = b.Markers.Where(m => m.Kind == "roof_hole").Select(m => (m.Position, m.Size.X)).ToList(),

@@ -1,0 +1,447 @@
+using System.Numerics;
+using BadBuilding.Generation;
+using BadBuilding.Geometry;
+using BadBuilding.Validation;
+
+namespace BadBuilding.Interior;
+
+// D48: authored floor plans. The generator plans (Plan) and then builds the plan (Build); an authored plan is checked
+// (Check) and built by the same code, so a generated plan handed back builds the same interior, byte for byte.
+public static partial class InteriorGenerator
+{
+    /// <summary>Room kinds a plan may use; others build but get no furniture (a warning).</summary>
+    public static readonly IReadOnlySet<string> RoomKinds = new HashSet<string>
+        { "stair", "hall", "living", "bedroom", "kitchen", "bathroom", "storage", "shop", "backroom" };
+
+    /// <summary>The archetypes a plan may name (<see cref="AuthoredPlan.Archetype"/>).</summary>
+    public static readonly IReadOnlySet<string> Archetypes = new HashSet<string> { "block", "house", "kamienica" };
+
+    /// <summary>The smallest doorway at game scale (D11).</summary>
+    public const float MinDoorWidth = 1.1f, MinDoorHeight = 2.2f;
+
+    private sealed partial class Work
+    {
+        private AuthoredPlan _plan = null!;
+
+        private AuthoredPlan NewPlan(string archetype, int levels) => new()
+        {
+            Building = s.Id,
+            Archetype = archetype,
+            Frame = new PlanFrame { OriginX = _f.Origin.X, OriginZ = _f.Origin.Y, UX = _f.U.X, UZ = _f.U.Y },
+            Levels = levels,
+        };
+
+        /// <summary>The storey just planned (<see cref="_rooms"/>, <see cref="_doors"/>) as plan data.</summary>
+        private AuthoredStorey StoreyOf(int st) => new()
+        {
+            Storey = st,
+            Rooms = _rooms.Select(r => new AuthoredRoom
+            {
+                Id = r.Id, Kind = r.Kind, Flat = r.Flat,
+                Rects = r.Rects.Select(q => new PlanRect(q.Min.X, q.Min.Y, q.Max.X, q.Max.Y)).ToList(),
+            }).ToList(),
+            Doors = _doors.Select(d => new AuthoredDoor { From = d.A, To = d.B, AlongU = d.AlongU, Line = d.C, At = d.Mid, Width = d.Width, Height = d.Height, Leaf = d.Leaf }).ToList(),
+        };
+
+        /// <summary>Builds a plan (generated, or authored and checked): everything the interior has.</summary>
+        public InteriorModel Build(AuthoredPlan p)
+        {
+            _plan = p;
+            _id = $"{s.Id}/interior";
+            _f = FrameOf(p);
+            _house = p.Archetype == "house";
+            _m = new InteriorModel
+            {
+                Id = _id,
+                Frame = _f,
+                Footprint = s.Outer,
+                Floor = s.Datum,
+                Top = F(p.Levels),
+                StoreyHeight = s.StoreyHeight,
+                Levels = p.Levels,
+                Seed = s.Seed,
+                Decay = s.Decay,
+            };
+            _look = Rng.Stream(s.Seed, "interior");
+            _decay = Rng.Stream(s.Seed, "interior_decay");
+            Materials();
+
+            var used = new HashSet<string>();
+            foreach (var sec in p.Sections)
+            {
+                _uMin = sec.Box.U0; _vF = sec.Box.V0; _uMax = sec.Box.U1; _depth = sec.Box.V1;
+                _u0 = _uMin + OuterT; _u1 = _uMax - OuterT; _v0 = _vF + OuterT; _v1 = _depth - OuterT;
+                _cores.Clear();
+                _flight = null;
+                foreach (var st in sec.Stairs)
+                {
+                    if (st.Kind == "dogleg")
+                    {
+                        _cores.Add(st.U);
+                        (CoreHalf, Landing, StairRun, HalfLanding) = (st.HalfWidth, st.Landing, st.Run, st.HalfLanding);
+                    }
+                    else if (st.Flight is { } fl)
+                    {
+                        _flight = (fl.U0, fl.U1, fl.V0, fl.V1);
+                        _steps = st.Steps;
+                        _wallAtU0 = st.WallAtU0;
+                    }
+                }
+                _dc = _v0 + Landing + StairRun + HalfLanding;
+
+                // the ways in: each with its way up from the pavement; the facade's other doors stay shut
+                var mine = new List<EntranceDoor>();
+                var shops = new List<EntranceDoor>();
+                _approach.Clear();
+                foreach (var en in sec.Entrances)
+                {
+                    var door = s.Entrances.FirstOrDefault(e => e.Id == en.Door);
+                    if (door != null) mine.Add(door);
+                    else if ((door = s.ShopDoors.FirstOrDefault(e => e.Id == en.Door)) != null) shops.Add(door);
+                    else continue;
+                    _m.Entrances.Add(door);
+                    used.Add(door.Id);
+                    _approach.Add(_f.Local(new Vector2(door.Position.X, door.Position.Z)).U);
+                }
+                if (_house) HouseOpenings(mine[0]);
+                else BlockOpenings(mine, shops);
+                _m.Openings.AddRange(_segOpen);
+
+                // furniture keeps off a house's flight and the well over it (D45)
+                if (_house && _flight is { } kf)
+                    for (int st = 0; st < p.Levels; st++)
+                        _m.KeepOut.Add((st, new Vector2(kf.U0 - 0.1f, kf.V0 - (st == 0 ? 0.9f : 0.1f)), new Vector2(kf.U1 + 0.1f, kf.V1 + (st == 0 ? 0.1f : 1.0f))));
+
+                foreach (var sto in sec.Storeys.OrderBy(x => x.Storey))
+                {
+                    _rooms = sto.Rooms.Select(r => new RoomPlan(r.Id, r.Kind, r.Flat, r.Rects.Select(q => (new Vector2(q.U0, q.V0), new Vector2(q.U1, q.V1))).ToList())).ToList();
+                    _doors = sto.Doors.Select(d => new DoorPlan(d.AlongU, d.Line, d.At, d.Width, d.Height, d.From, d.To, d.Leaf)).ToList();
+                    Build(sto.Storey);
+                }
+                Approach();
+                _sections++;
+            }
+            foreach (var e in s.Entrances) if (!used.Contains(e.Id)) _m.Sealed.Add(e);
+            _m.Plan = p.Clone();
+            if (Furnish) NoorFengShui.Furnish(_m);
+            DecayInterior();
+            Validate();
+            return _m;
+        }
+
+        /// <summary>Every room reachable from a way in (doorways, and the stairs between storeys); no room smaller
+        /// than a bathroom.</summary>
+        private void Validate()
+        {
+            var adj = new Dictionary<string, List<string>>();
+            void Link(string a, string b)
+            {
+                (adj.TryGetValue(a, out var la) ? la : adj[a] = []).Add(b);
+                (adj.TryGetValue(b, out var lb) ? lb : adj[b] = []).Add(a);
+            }
+            foreach (var d in _m.Doors) Link(d.From, d.To);
+            foreach (var (a, b) in StairLinks(_plan, (st, u, v) => _m.Rooms.FirstOrDefault(r => r.Storey == st && r.Rects.Any(q => u > q.Min.X && u < q.Max.X && v > q.Min.Y && v < q.Max.Y))?.Id))
+                Link(a, b);
+            var seen = new HashSet<string>();
+            var queue = new Queue<string>(_plan.Sections.SelectMany(x => x.Entrances).Select(e => e.Room).Where(seen.Add));
+            while (queue.Count > 0)
+            {
+                var cur = queue.Dequeue();
+                if (!adj.TryGetValue(cur, out var next)) continue;
+                foreach (var nx in next) if (seen.Add(nx)) queue.Enqueue(nx);
+            }
+            int lost = _m.Rooms.Count(r => !seen.Contains(r.Id));
+            if (lost > 0) _m.Report.Add(Severity.Error, "interior.unreachable", $"{lost} rooms can't be reached from the street door.");
+            int tiny = _m.Rooms.Count(r => r.Area < 2.5f);
+            if (tiny > 0) _m.Report.Add(Severity.Warn, "interior.tiny_room", $"{tiny} rooms under 2.5 m².");
+            if (_m.Sealed.Count > 0) _m.Report.Add(Severity.Info, "interior.sealed_door", $"{_m.Sealed.Count} entrances stay shut (no staircase fits behind them).", "locked door");
+            _m.Report.Metrics["rooms"] = _m.Rooms.Count;
+            _m.Report.Metrics["flats"] = _m.Rooms.Select(r => r.Flat).Where(x => x != null).Distinct().Count();
+            _m.Report.Metrics["staircases"] = _m.Entrances.Count(e => !s.ShopDoors.Contains(e));
+            _m.Report.Metrics["sections"] = _sections;
+            _m.Report.Metrics["colliders"] = _m.Colliders.Count;
+            _m.Report.Metrics["triangles"] = _m.Mesh.TriangleCount;
+        }
+    }
+
+    private static Frame FrameOf(AuthoredPlan p)
+    {
+        var d = new Vector2(p.Frame.UX, p.Frame.UZ);
+        return new Frame(new Vector2(p.Frame.OriginX, p.Frame.OriginZ), d, new Vector2(d.Y, -d.X));
+    }
+
+    /// <summary>The rooms the stairs join, storey to storey: a staircase's room on one storey and the next (dogleg), or
+    /// the rooms a flight stands in (straight). <paramref name="roomAt"/> finds the room at (storey, u, v).</summary>
+    private static IEnumerable<(string A, string B)> StairLinks(AuthoredPlan p, Func<int, float, float, string?> roomAt)
+    {
+        foreach (var sec in p.Sections)
+            foreach (var stp in sec.Stairs)
+            {
+                var (u, v) = stp.Kind == "dogleg" ? (stp.U, sec.Box.V0 + OuterT + 0.1f)
+                    : stp.Flight is { } fl ? ((fl.U0 + fl.U1) * 0.5f, (fl.V0 + fl.V1) * 0.5f) : (float.NaN, float.NaN);
+                if (float.IsNaN(u)) continue;
+                for (int st = 0; st + 1 < p.Levels; st++)
+                    if (roomAt(st, u, v) is { } a && roomAt(st + 1, u, v) is { } b) yield return (a, b);
+            }
+    }
+
+    /// <summary>
+    /// Checks an authored plan against the building's shell (D48), as the generator's own plans are: the frame and
+    /// storeys; every room inside its section and inside the footprint, no two overlapping; staircases where the plan
+    /// says and whole on every storey; doorways on a wall between the two rooms they join, clear of other doorways and
+    /// of the stairs, at least 1.1 × 2.2 m (D11); every way in a door of the building opening into its room; every room
+    /// reachable from a way in; no wall run into a window. Errors mean the plan can't be built.
+    /// </summary>
+    public static ValidationReport Check(Shell shell, AuthoredPlan p)
+    {
+        var rep = new ValidationReport();
+        void Err(string code, string msg) => rep.Add(Severity.Error, code, msg);
+        void Warn(string code, string msg) => rep.Add(Severity.Warn, code, msg);
+
+        if (p.Version != 1) Err("plan.version", $"version {p.Version}: this library reads version 1.");
+        if (!Archetypes.Contains(p.Archetype)) Err("plan.archetype", $"unknown archetype '{p.Archetype}' (block, house, kamienica).");
+        if (p.Building != shell.Id) Warn("plan.building", $"made for '{p.Building}', built for '{shell.Id}'.");
+        float ulen = MathF.Sqrt(p.Frame.UX * p.Frame.UX + p.Frame.UZ * p.Frame.UZ);
+        if (!float.IsFinite(ulen) || MathF.Abs(ulen - 1) > 1e-3f) Err("plan.frame", "the frame's u axis must have unit length.");
+        if (p.Levels < 1 || p.Levels > shell.Levels) Err("plan.levels", $"{p.Levels} storeys: the building has 1 to {shell.Levels}.");
+        if (p.Sections.Count == 0) Err("plan.sections", "no sections: nothing to build.");
+        if (rep.HasErrors) return rep;
+
+        var f = FrameOf(p);
+        bool house = p.Archetype == "house";
+        var allIds = new HashSet<string>();
+        var doorsUsed = new HashSet<string>();
+        // every rectangle by storey, for the overlap and reach checks across sections
+        var byStorey = new Dictionary<int, List<(AuthoredRoom Room, PlanRect R)>>();
+        string? RoomAt(int st, float u, float v) =>
+            byStorey.TryGetValue(st, out var l) ? l.FirstOrDefault(x => u > x.R.U0 && u < x.R.U1 && v > x.R.V0 && v < x.R.V1).Room?.Id : null;
+        bool Finite(params float[] xs) => xs.All(float.IsFinite);
+
+        for (int si = 0; si < p.Sections.Count; si++)
+        {
+            var sec = p.Sections[si];
+            var b = sec.Box;
+            string where = $"section {si}";
+            if (!Finite(b.U0, b.V0, b.U1, b.V1) || b.U1 - b.U0 < 3f || b.V1 - b.V0 < 3f) { Err("plan.box", $"{where}: its box must be at least 3 m each way."); continue; }
+            // the box inside the footprint: its corners and edge midpoints (within a few centimetres of the outline)
+            foreach (var (u, v) in new[] { (b.U0, b.V0), (b.U1, b.V0), (b.U1, b.V1), (b.U0, b.V1), ((b.U0 + b.U1) * 0.5f, b.V0), ((b.U0 + b.U1) * 0.5f, b.V1), (b.U0, (b.V0 + b.V1) * 0.5f), (b.U1, (b.V0 + b.V1) * 0.5f) })
+            {
+                var pt = f.Plan(u, v);
+                if (!Polygon.Contains(shell.Outer, pt) && DistanceToRing(shell.Outer, pt) > 0.05f)
+                { Err("plan.outside", $"{where}: its box reaches outside the footprint at ({u:0.00}, {v:0.00})."); break; }
+            }
+            for (int sj = 0; sj < si; sj++)
+            {
+                var o = p.Sections[sj].Box;
+                if (MathF.Min(b.U1, o.U1) - MathF.Max(b.U0, o.U0) > 0.05f && MathF.Min(b.V1, o.V1) - MathF.Max(b.V0, o.V0) > 0.05f)
+                    Err("plan.overlap", $"sections {sj} and {si} overlap.");
+            }
+            float iu0 = b.U0 + OuterT, iu1 = b.U1 - OuterT, iv0 = b.V0 + OuterT, iv1 = b.V1 - OuterT;
+
+            // storeys 0..Levels-1, once each
+            var nums = sec.Storeys.Select(x => x.Storey).OrderBy(x => x).ToList();
+            if (!nums.SequenceEqual(Enumerable.Range(0, p.Levels))) { Err("plan.storeys", $"{where}: storeys {string.Join(",", nums)}, expected 0 to {p.Levels - 1}."); continue; }
+
+            // rooms
+            foreach (var sto in sec.Storeys)
+            {
+                if (!byStorey.TryGetValue(sto.Storey, out var list)) byStorey[sto.Storey] = list = [];
+                foreach (var r in sto.Rooms)
+                {
+                    string rw = $"room '{r.Id}' (storey {sto.Storey})";
+                    if (string.IsNullOrEmpty(r.Id) || !allIds.Add(r.Id)) Err("plan.room_id", $"{rw}: ids must be given and unique.");
+                    if (!RoomKinds.Contains(r.Kind)) Warn("plan.room_kind", $"{rw}: kind '{r.Kind}' is not one the furnisher knows.");
+                    if (r.Kind == "stair" && house) Err("plan.stair", $"{rw}: a house has no stair rooms (its flight stands in a room).");
+                    if (r.Rects.Count == 0) Err("plan.room_rect", $"{rw}: no rectangles.");
+                    foreach (var q in r.Rects)
+                    {
+                        if (!Finite(q.U0, q.V0, q.U1, q.V1) || q.U1 - q.U0 < 0.6f || q.V1 - q.V0 < 0.6f) { Err("plan.room_rect", $"{rw}: a rectangle under 0.6 m across."); continue; }
+                        if (q.U0 < iu0 - 0.01f || q.U1 > iu1 + 0.01f || q.V0 < iv0 - 0.01f || q.V1 > iv1 + 0.01f)
+                        { Err("plan.outside", $"{rw}: outside the section's walls ({iu0:0.00}..{iu1:0.00} × {iv0:0.00}..{iv1:0.00})."); continue; }
+                        foreach (var (or, oq) in list)
+                            if (MathF.Min(q.U1, oq.U1) - MathF.Max(q.U0, oq.U0) > 0.01f && MathF.Min(q.V1, oq.V1) - MathF.Max(q.V0, oq.V0) > 0.01f)
+                                Err("plan.overlap", $"{rw} overlaps '{or.Id}'.");
+                        list.Add((r, q));
+                    }
+                }
+            }
+        }
+        if (rep.HasErrors) return rep;
+
+        for (int si = 0; si < p.Sections.Count; si++)
+        {
+            var sec = p.Sections[si];
+            var b = sec.Box;
+            string where = $"section {si}";
+            float iv0 = b.V0 + OuterT;
+
+            // staircases
+            var dog = sec.Stairs.Where(x => x.Kind == "dogleg").ToList();
+            var straight = sec.Stairs.Where(x => x.Kind == "straight").ToList();
+            if (sec.Stairs.Any(x => x.Kind is not ("dogleg" or "straight"))) Err("plan.stair", $"{where}: stairs are dogleg or straight.");
+            if (house && dog.Count > 0 || !house && straight.Count > 0) Err("plan.stair", $"{where}: a {p.Archetype} has {(house ? "straight flights" : "dogleg staircases")} only.");
+            if (straight.Count > 1) Err("plan.stair", $"{where}: one flight per house.");
+            if (dog.Count > 0 && dog.Any(x => x.HalfWidth != dog[0].HalfWidth || x.Landing != dog[0].Landing || x.Run != dog[0].Run || x.HalfLanding != dog[0].HalfLanding))
+                Err("plan.stair", $"{where}: its staircases must all have the same size.");
+            foreach (var d in dog)
+            {
+                if (!(d.HalfWidth >= 1.3f && d.Landing >= 1.2f && d.Run >= 2.0f && d.HalfLanding >= 1.2f) || !Finite(d.U, d.HalfWidth, d.Landing, d.Run, d.HalfLanding))
+                { Err("plan.stair", $"{where}: a staircase at u {d.U:0.00} is too small to climb (half width 1.3, landing 1.2, run 2, half landing 1.2 m at least)."); continue; }
+                float dc = iv0 + d.Landing + d.Run + d.HalfLanding;
+                for (int st = 0; st < p.Levels; st++)
+                {
+                    var room = byStorey[st].FirstOrDefault(x => x.Room.Kind == "stair" && MathF.Abs(x.R.U0 - (d.U - d.HalfWidth)) < 1e-3f && MathF.Abs(x.R.U1 - (d.U + d.HalfWidth)) < 1e-3f
+                                                               && MathF.Abs(x.R.V0 - iv0) < 1e-3f && MathF.Abs(x.R.V1 - dc) < 1e-3f);
+                    if (room.Room == null) { Err("plan.stair", $"{where}: the staircase at u {d.U:0.00} has no stair room with its rectangle on storey {st}."); break; }
+                    if (room.Room.Rects.Count != 1) Err("plan.stair", $"stair room '{room.Room.Id}' must be the staircase's rectangle alone.");
+                }
+            }
+            foreach (var r in sec.Storeys.SelectMany(x => x.Rooms).Where(r => r.Kind == "stair"))
+                if (!r.Rects.All(q => dog.Any(d => MathF.Abs(q.U0 - (d.U - d.HalfWidth)) < 1e-3f && MathF.Abs(q.U1 - (d.U + d.HalfWidth)) < 1e-3f)))
+                    Err("plan.stair", $"stair room '{r.Id}' stands where no staircase is.");
+            foreach (var d in straight)
+            {
+                if (d.Flight is not { } fl || !Finite(fl.U0, fl.V0, fl.U1, fl.V1) || fl.U1 - fl.U0 < 0.9f || d.Steps < 4 || (fl.V1 - fl.V0) / d.Steps < 0.2f)
+                { Err("plan.stair", $"{where}: a flight must be at least 0.9 m wide with 4 or more steps of 0.2 m going."); continue; }
+                if (shell.StoreyHeight / d.Steps > 0.25f) Err("plan.stair", $"{where}: risers of {shell.StoreyHeight / d.Steps:0.00} m are too steep (0.25 m at most).");
+                for (int st = 0; st < p.Levels; st++)
+                {
+                    var holders = byStorey[st].Where(x => x.R.U0 <= fl.U0 + 0.01f && x.R.U1 >= fl.U1 - 0.01f && x.R.V0 <= fl.V0 + 0.01f && x.R.V1 >= fl.V1 - 0.01f).ToList();
+                    if (holders.Count == 0) Err("plan.stair", $"{where}: the flight isn't inside one room on storey {st}.");
+                }
+            }
+
+            // ways in
+            if (sec.Entrances.Count == 0) Err("plan.entrance", $"{where}: no way in.");
+            foreach (var en in sec.Entrances)
+            {
+                var door = shell.Entrances.FirstOrDefault(e => e.Id == en.Door) ?? shell.ShopDoors.FirstOrDefault(e => e.Id == en.Door);
+                if (door == null) { Err("plan.entrance", $"{where}: no door '{en.Door}' in the building."); continue; }
+                if (!doorsUsed.Add(door.Id)) Err("plan.entrance", $"door '{door.Id}' is used twice.");
+                if (house && !shell.Entrances.Contains(door)) Err("plan.entrance", $"a house's way in is its front door, not '{door.Id}'.");
+                var (u, v) = f.Local(new Vector2(door.Position.X, door.Position.Z));
+                if (MathF.Abs(v - b.V0) > 0.6f || u < b.U0 + OuterT || u > b.U1 - OuterT)
+                { Err("plan.entrance", $"door '{door.Id}' isn't on the section's front wall."); continue; }
+                if (RoomAt(0, u, iv0 + 0.3f) != en.Room) Err("plan.entrance", $"door '{door.Id}' opens into '{RoomAt(0, u, iv0 + 0.3f) ?? "nothing"}', not '{en.Room}'.");
+            }
+
+            // doorways
+            foreach (var sto in sec.Storeys)
+            {
+                var ids = sto.Rooms.ToDictionary(r => r.Id, r => r);
+                for (int di = 0; di < sto.Doors.Count; di++)
+                {
+                    var d = sto.Doors[di];
+                    string dw = $"doorway {d.From} -> {d.To} (storey {sto.Storey})";
+                    if (!ids.ContainsKey(d.From) || !ids.ContainsKey(d.To) || d.From == d.To) { Err("plan.door_rooms", $"{dw}: joins rooms that aren't two rooms of this storey."); continue; }
+                    if (!Finite(d.Line, d.At, d.Width, d.Height) || d.Width < MinDoorWidth - 1e-3f || d.Height < MinDoorHeight - 1e-3f || d.Height > shell.StoreyHeight - Slab)
+                    { Err("plan.door_size", $"{dw}: {d.Width:0.00} × {d.Height:0.00} m; game scale needs {MinDoorWidth} × {MinDoorHeight} m at least, under the ceiling (D11)."); continue; }
+                    // the wall between the two rooms, all along the doorway
+                    bool ok = true;
+                    int sides = 0;
+                    for (float t = -d.Width * 0.5f + 0.03f; t <= d.Width * 0.5f - 0.03f + 1e-4f; t += MathF.Max(0.05f, (d.Width - 0.06f) / 12f))
+                    {
+                        float a = d.At + t;
+                        string? neg = d.AlongU ? RoomAt(sto.Storey, a, d.Line - 0.12f) : RoomAt(sto.Storey, d.Line - 0.12f, a);
+                        string? pos = d.AlongU ? RoomAt(sto.Storey, a, d.Line + 0.12f) : RoomAt(sto.Storey, d.Line + 0.12f, a);
+                        int here = neg == d.From && pos == d.To ? 1 : neg == d.To && pos == d.From ? 2 : 0;
+                        if (here == 0 || sides != 0 && here != sides) { ok = false; break; }
+                        sides = here;
+                    }
+                    if (!ok) { Err("plan.door_wall", $"{dw}: not on a wall between the two rooms all along its {d.Width:0.00} m (at {d.At:0.00} on the line {(d.AlongU ? "v" : "u")} = {d.Line:0.00})."); continue; }
+                    for (int dj = 0; dj < di; dj++)
+                    {
+                        var o = sto.Doors[dj];
+                        if (o.AlongU == d.AlongU && MathF.Abs(o.Line - d.Line) < 0.3f && MathF.Abs(o.At - d.At) < (o.Width + d.Width) * 0.5f + 0.1f)
+                            Err("plan.door_overlap", $"{dw}: overlaps the doorway {o.From} -> {o.To}.");
+                    }
+                    // into a staircase only at its landing, the flights fill the rest
+                    foreach (var sd in dog)
+                    {
+                        bool onSide = !d.AlongU && (MathF.Abs(d.Line - (sd.U - sd.HalfWidth)) < 0.02f || MathF.Abs(d.Line - (sd.U + sd.HalfWidth)) < 0.02f) && d.At < iv0 + sd.Landing + sd.Run + sd.HalfLanding;
+                        bool onBack = d.AlongU && MathF.Abs(d.Line - (iv0 + sd.Landing + sd.Run + sd.HalfLanding)) < 0.02f && MathF.Abs(d.At - sd.U) < sd.HalfWidth;
+                        if (onBack || onSide && (d.At - d.Width * 0.5f < iv0 - 0.01f || d.At + d.Width * 0.5f > iv0 + sd.Landing + 0.01f))
+                            Err("plan.door_stair", $"{dw}: a staircase is entered from its landing (v {iv0:0.00} to {iv0 + sd.Landing:0.00}).");
+                    }
+                    foreach (var sd in straight)
+                    {
+                        if (sd.Flight is not { } fl || d.AlongU) continue;
+                        bool beside = MathF.Abs(d.Line - fl.U0) < 0.1f || MathF.Abs(d.Line - fl.U1) < 0.1f;
+                        if (beside && d.At + d.Width * 0.5f > fl.V0 && d.At - d.Width * 0.5f < fl.V1)
+                            Err("plan.door_stair", $"{dw}: opens onto the side of the flight.");
+                    }
+                }
+            }
+        }
+        if (rep.HasErrors) return rep;
+
+        // every room reachable from a way in
+        {
+            var adj = new Dictionary<string, List<string>>();
+            void Link(string a, string b)
+            {
+                (adj.TryGetValue(a, out var la) ? la : adj[a] = []).Add(b);
+                (adj.TryGetValue(b, out var lb) ? lb : adj[b] = []).Add(a);
+            }
+            foreach (var sto in p.Sections.SelectMany(x => x.Storeys)) foreach (var d in sto.Doors) Link(d.From, d.To);
+            foreach (var (a, b2) in StairLinks(p, RoomAt)) Link(a, b2);
+            var seen = new HashSet<string>();
+            var queue = new Queue<string>(p.Sections.SelectMany(x => x.Entrances).Select(e => e.Room).Where(seen.Add));
+            while (queue.Count > 0)
+            {
+                var cur = queue.Dequeue();
+                if (adj.TryGetValue(cur, out var next)) foreach (var nx in next) if (seen.Add(nx)) queue.Enqueue(nx);
+            }
+            var lost = allIds.Where(id => !seen.Contains(id)).ToList();
+            if (lost.Count > 0) Err("plan.unreachable", $"{lost.Count} rooms can't be reached from a way in: {string.Join(", ", lost.Take(4))}{(lost.Count > 4 ? ", ..." : "")}.");
+        }
+
+        // windows: no wall between rooms runs into one
+        foreach (var sec in p.Sections)
+        {
+            var b = sec.Box;
+            float iu0 = b.U0 + OuterT, iu1 = b.U1 - OuterT, iv0 = b.V0 + OuterT, iv1 = b.V1 - OuterT;
+            var boxes = Work.ShopBoxesOf(shell);
+            foreach (var o in shell.Openings)
+            {
+                if (boxes.Contains(o)) continue;
+                var (ua, va) = f.Local(o.A); var (ub, vb) = f.Local(o.B);
+                float um = (ua + ub) * 0.5f, vm = (va + vb) * 0.5f;
+                bool inU = um > b.U0 - 0.1f && um < b.U1 + 0.1f, inV = vm > b.V0 - 0.1f && vm < b.V1 + 0.1f;
+                int side = inU && MathF.Abs(vm - b.V0) < 0.7f ? 0 : inU && MathF.Abs(vm - b.V1) < 0.7f ? 1
+                         : inV && MathF.Abs(um - b.U0) < 0.7f ? 2 : inV && MathF.Abs(um - b.U1) < 0.7f ? 3 : -1;
+                if (side < 0) continue;
+                float a0 = side < 2 ? MathF.Min(ua, ub) : MathF.Min(va, vb), a1 = side < 2 ? MathF.Max(ua, ub) : MathF.Max(va, vb);
+                int st = (int)MathF.Floor((o.Y0 - shell.Datum + 0.3f) / shell.StoreyHeight);
+                if (st < 0 || st >= p.Levels) continue;
+                float inner = side switch { 0 => iv0, 1 => iv1, 2 => iu0, _ => iu1 }, sign = side is 0 or 2 ? 1f : -1f;
+                // a wall meeting this outer wall inside the opening's span: the rooms either side of it differ
+                foreach (var (room, q) in byStorey[st])
+                {
+                    foreach (float x in side < 2 ? new[] { q.U0, q.U1 } : new[] { q.V0, q.V1 })
+                    {
+                        bool touches = side < 2 ? (side == 0 ? MathF.Abs(q.V0 - inner) < 0.02f : MathF.Abs(q.V1 - inner) < 0.02f)
+                                                : (side == 2 ? MathF.Abs(q.U0 - inner) < 0.02f : MathF.Abs(q.U1 - inner) < 0.02f);
+                        if (!touches || x <= a0 + 0.05f || x >= a1 - 0.05f) continue;   // flush with its edge is fine
+                        float probe = inner + sign * 0.15f;
+                        string? l = side < 2 ? RoomAt(st, x - 0.1f, probe) : RoomAt(st, probe, x - 0.1f);
+                        string? r = side < 2 ? RoomAt(st, x + 0.1f, probe) : RoomAt(st, probe, x + 0.1f);
+                        if (l == r) continue;
+                        Warn("plan.window_blocked", $"storey {st}: the wall at {(side < 2 ? "u" : "v")} {x:0.00} runs into a {o.Kind} opening ({a0:0.00} to {a1:0.00}).");
+                        goto nextOpening;
+                    }
+                }
+                nextOpening:;
+            }
+        }
+        rep.Metrics["rooms"] = allIds.Count;
+        return rep;
+    }
+
+    private static float DistanceToRing(IReadOnlyList<Vector2> ring, Vector2 p)
+    {
+        float best = float.MaxValue;
+        for (int i = 0; i < ring.Count; i++) best = MathF.Min(best, Polygon.DistanceToSegment(p, ring[i], ring[(i + 1) % ring.Count]));
+        return best;
+    }
+}

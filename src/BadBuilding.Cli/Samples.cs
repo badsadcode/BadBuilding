@@ -103,6 +103,10 @@ public static class Samples
         IReadOnlyList<IReadOnlyList<Vector2>> FS = [new List<Vector2> { new(-80, 8), new(80, 8) }];
         yield return new("synthetic_kamienica_row", true, "tenement in a frontage: party walls both sides, street to the south",
             Req("syn:kam_row", R(-10, -14, 10, -14, 10, 0, -10, 0), "apartments", 5) with { Neighbours = [kl, kr], Streets = front }, FS);
+        // D49: a pre-war commercial tenement, shops on the ground floor, for the interior cutaway
+        var sl = R(-40, -13.5f, -11.5f, -13.5f, -11.5f, 0, -40, 0); var sr = R(11.5f, -13.5f, 34, -13.5f, 34, 0, 11.5f, 0);
+        yield return new("synthetic_kamienica_shops", true, "pre-war tenement with shops, 23 × 13.5 m in a frontage (interior: cutaway)",
+            Req("syn:kam_shops", R(-11.5f, -13.5f, 11.5f, -13.5f, 11.5f, 0, -11.5f, 0), "commercial", 5) with { Neighbours = [sl, sr], Streets = front, StartYear = 1905 }, FS);
         var corner = new List<IReadOnlyList<Vector2>> { new List<Vector2> { new(-80, 8), new(80, 8) }, new List<Vector2> { new(8, -80), new(8, 80) } };
         yield return new("synthetic_kamienica_corner", true, "corner tenement round a 10 × 10 m yard, neighbours north and west",
             Req("syn:kam_corner", R(-26, -26, 0, -26, 0, 0, -26, 0), "apartments", 5) with

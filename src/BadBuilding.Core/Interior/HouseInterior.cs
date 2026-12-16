@@ -15,6 +15,7 @@ public static partial class InteriorGenerator
         private float _hallA, _hallB;                     // the hall's sides (u)
         private (float U0, float U1, float V0, float V1)? _flight;   // the straight flight (and the well above it)
         private int _steps;
+        private bool _wallAtU0;                            // the flight's closed side is against the wall at its U0
         private const float FlightWidth = 1.05f, StepRun = 0.27f, MaxRiser = 0.19f;
 
         /// <summary>
@@ -23,7 +24,7 @@ public static partial class InteriorGenerator
         /// of the hall's walls, an open well over it upstairs with a rail round it. Ground floor: living room,
         /// kitchen, bathroom (and bedrooms in a one-storey house); upstairs: bedrooms and a bathroom.
         /// </summary>
-        private InteriorModel? RunHouse()
+        private AuthoredPlan? PlanHouse()
         {
             _house = true;
             var ring = s.Outer;
@@ -98,27 +99,24 @@ public static partial class InteriorGenerator
                 if (_flight == null) { levels = 1; Why = "the stairs don't fit: one storey"; }
             }
 
-            _m = new InteriorModel
+            var plan = NewPlan("house", levels);
+            _wallAtU0 = _flight is { } f0 && MathF.Abs(f0.U0 - _hallA) < 0.01f;
+            var sec = new AuthoredSection { Box = new PlanRect(_uMin, _vF, _uMax, _depth) };
+            sec.Entrances.Add(new AuthoredEntrance { Door = door.Id, Room = $"{_id}/s0/hall0" });
+            if (_flight is { } fl)
+                sec.Stairs.Add(new AuthoredStair { Kind = "straight", Flight = new PlanRect(fl.U0, fl.V0, fl.U1, fl.V1), Steps = _steps, WallAtU0 = _wallAtU0 });
+            for (int st = 0; st < levels; st++)
             {
-                Id = $"{s.Id}/interior",
-                Frame = _f,
-                Footprint = ring,
-                Floor = s.Datum,
-                Top = F(levels),
-                StoreyHeight = s.StoreyHeight,
-                Levels = levels,
-                Seed = s.Seed,
-                Decay = s.Decay,
-            };
-            _look = Rng.Stream(s.Seed, "interior");
-            _decay = Rng.Stream(s.Seed, "interior_decay");
-            Materials();
-            _m.Entrances.Add(door);
-            foreach (var e in s.Entrances) if (e != door) _m.Sealed.Add(e);
-            _cores.Clear();
-            _cores.Add(eu);   // the way up to the door (Approach) stands in front of it
+                HouseStorey(st, levels);
+                sec.Storeys.Add(StoreyOf(st));
+            }
+            plan.Sections.Add(sec);
+            return plan;
+        }
 
-            // the facade's openings, by side; doors other than the front door stay shut
+        /// <summary>A house's openings (D45), by side; doors other than the front door stay shut.</summary>
+        private void HouseOpenings(EntranceDoor door)
+        {
             _segOpen.Clear();
             foreach (var o in s.Openings)
             {
@@ -132,23 +130,6 @@ public static partial class InteriorGenerator
                 if (kind == "door" && Vector2.Distance(new Vector2(door.Position.X, door.Position.Z), (o.A + o.B) * 0.5f) > 1.2f) kind = "shut";
                 _segOpen.Add((side, a0, a1, o.Y0, o.Y1, kind));
             }
-            _m.Openings.AddRange(_segOpen);
-
-            // furniture keeps off the flight and the well
-            if (_flight is { } fl)
-                for (int st = 0; st < levels; st++)
-                    _m.KeepOut.Add((st, new Vector2(fl.U0 - 0.1f, fl.V0 - (st == 0 ? 0.9f : 0.1f)), new Vector2(fl.U1 + 0.1f, fl.V1 + (st == 0 ? 0.1f : 1.0f))));
-
-            for (int st = 0; st < levels; st++)
-            {
-                HouseStorey(st, levels);
-                Build(st);
-            }
-            Approach();
-            if (Furnish) NoorFengShui.Furnish(_m);
-            DecayInterior();
-            Validate();
-            return _m;
         }
 
         /// <summary>One storey's rooms and doors: the hall, and the rooms either side of it.</summary>
@@ -156,7 +137,7 @@ public static partial class InteriorGenerator
         {
             _rooms = [];
             _doors = [];
-            string id = $"{_m.Id}/s{st}";
+            string id = $"{_id}/s{st}";
             var hall = new RoomPlan($"{id}/hall0", "hall", null, [(new Vector2(_hallA, _v0), new Vector2(_hallB, _v1))]);
             _rooms.Add(hall);
 
@@ -207,7 +188,7 @@ public static partial class InteriorGenerator
                 var c = cells[i];
                 string kind = kinds[i];
                 int no = kind switch { "bedroom" => counts[0]++, "storage" => counts[1]++, "bathroom" => counts[2]++, _ => 0 };
-                var room = new RoomPlan($"{id}/{kind}{no}", kind, $"{_m.Id}/house", [(new Vector2(c.U0, c.V0), new Vector2(c.U1, c.V1))]);
+                var room = new RoomPlan($"{id}/{kind}{no}", kind, $"{_id}/house", [(new Vector2(c.U0, c.V0), new Vector2(c.U1, c.V1))]);
                 _rooms.Add(room);
                 // its door onto the hall, clear of the flight (and of the well upstairs)
                 float line = c.Side < 0 ? c.U1 : c.U0;
@@ -299,14 +280,14 @@ public static partial class InteriorGenerator
             if (WellOn(st) is { } well)
             {
                 // a rail along the well's open side and its front end; you arrive over its back end
-                bool wallOnLeft = MathF.Abs(well.U0 - _hallA) < 0.01f;
+                bool wallOnLeft = _wallAtU0;
                 float open = wallOnLeft ? well.U1 : well.U0;
                 RailV(open, well.V0, well.V1, f);
                 Rail(well.U0, well.U1, well.V0, f);
             }
             if (FlightFrom(st) is not { } fl) return;
             float sh = s.StoreyHeight, h = sh / _steps, r = (fl.V1 - fl.V0) / _steps;
-            bool left = MathF.Abs(fl.U0 - _hallA) < 0.01f;
+            bool left = _wallAtU0;
             float inner = left ? fl.U1 : fl.U0;
             var innerN = left ? _f.AxisU : -_f.AxisU;
             for (int k = 0; k < _steps; k++)
