@@ -101,8 +101,8 @@ public sealed class AuthoredEntrance
 /// cref="U"/>, from the section's front wall back by <see cref="Landing"/> + <see cref="Run"/> + <see
 /// cref="HalfLanding"/>, repeated on every storey, in a room of kind "stair" with exactly that rectangle on every
 /// storey. <b>straight</b> (houses, D45): a flight on <see cref="Flight"/> with <see cref="Steps"/> steps up the v
-/// axis, its closed side against the wall at <see cref="Flight"/>.U0 when <see cref="WallAtU0"/>, open over a well on
-/// the storeys above.
+/// axis (down it when <see cref="Reverse"/>, D50), its closed side against the wall at <see cref="Flight"/>.U0 when
+/// <see cref="WallAtU0"/>, open over a well on the storeys above.
 /// </summary>
 public sealed class AuthoredStair
 {
@@ -115,6 +115,8 @@ public sealed class AuthoredStair
     public PlanRect? Flight { get; set; }
     public int Steps { get; set; }
     public bool WallAtU0 { get; set; }
+    /// <summary>A straight flight that climbs the other way (D50): its foot at <see cref="Flight"/>.V1, its top at V0.</summary>
+    public bool Reverse { get; set; }
 }
 
 /// <summary>One storey's rooms and doorways.</summary>

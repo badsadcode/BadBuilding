@@ -73,6 +73,7 @@ public static partial class InteriorGenerator
                 _u0 = _uMin + OuterT; _u1 = _uMax - OuterT; _v0 = _vF + OuterT; _v1 = _depth - OuterT;
                 _cores.Clear();
                 _flight = null;
+                _reverse = false;
                 foreach (var st in sec.Stairs)
                 {
                     if (st.Kind == "dogleg")
@@ -85,6 +86,7 @@ public static partial class InteriorGenerator
                         _flight = (fl.U0, fl.U1, fl.V0, fl.V1);
                         _steps = st.Steps;
                         _wallAtU0 = st.WallAtU0;
+                        _reverse = st.Reverse;
                     }
                 }
                 _dc = _v0 + Landing + StairRun + HalfLanding;
@@ -110,7 +112,13 @@ public static partial class InteriorGenerator
                 // furniture keeps off a house's flight and the well over it (D45)
                 if (_house && _flight is { } kf)
                     for (int st = 0; st < p.Levels; st++)
-                        _m.KeepOut.Add((st, new Vector2(kf.U0 - 0.1f, kf.V0 - (st == 0 ? 0.9f : 0.1f)), new Vector2(kf.U1 + 0.1f, kf.V1 + (st == 0 ? 0.1f : 1.0f))));
+                    {
+                        // room to step onto the foot downstairs and off the top upstairs: at V0 and V1, or the other
+                        // way round for a reversed flight (D50)
+                        float foot = st == 0 ? 0.9f : 0.1f, head = st == 0 ? 0.1f : 1.0f;
+                        if (_reverse) (foot, head) = (head, foot);
+                        _m.KeepOut.Add((st, new Vector2(kf.U0 - 0.1f, kf.V0 - foot), new Vector2(kf.U1 + 0.1f, kf.V1 + head)));
+                    }
 
                 foreach (var sto in sec.Storeys.OrderBy(x => x.Storey))
                 {
