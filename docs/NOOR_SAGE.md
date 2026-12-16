@@ -103,7 +103,16 @@ a courtyard**. These are the rules Sage built. Correct whatever is wrong; the de
    Is that the right picture, and should the front house's flats reach into the side wings (the "Berlin room", the
    pokój berliński, at the corner)?
 
-*Sage's default until then:* exactly as above; courtyard buildings get no interior yet.
+*Sage's default until then:* exactly as above.
+
+*Update, 16 December 2026 (D52):* courtyard tenements now get their **front house**: the range along the street, ending
+at the yard, by the rules above, with the brama kept clear on the ground floor (shops beyond it where the facade has
+shop doors, else that bit of ground floor stays closed) and the flats running over it upstairs. The **wings stay
+closed** for now, and two questions remain:
+- **Side wings:** their staircases start at a yard door on the wing's side, at right angles to the front house's. Worth
+  the bigger change (each wing planned in its own direction), and is Sage's picture above right (a staircase at the
+  yard door, one room and a kitchen off the landing, the rear wing poorer, a shared WC on the half landing)?
+- **The pokój berliński:** should the front house's flats reach round the corner into a side wing?
 
 ### Q11 — L-shaped and extended houses
 A house that isn't nearly a rectangle (an L, a T, a house with an extension) gets a flat roof for now. My plan for

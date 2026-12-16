@@ -16,6 +16,8 @@ public static partial class InteriorGenerator
         private readonly List<(EntranceDoor Door, float U)> _kamShops = [];
         // the ways into the shops (door id, shop room id), collected on the ground floor
         private readonly List<(string Door, string Room)> _kamEntrances = [];
+        // the passages through the ground floor into the courtyard (D52): their span along the front (u)
+        private readonly List<(float U0, float U1)> _kamPass = [];
         private const float FrontMin = 4.2f, FrontMax = 6.0f, FrontRoom = 4.8f, TallRoomMin = 3.0f;
         private const float KamBath = 2.4f, KamKitchen = 3.6f, MaidMin = 3.0f, YardMin = 2.4f;
 
@@ -44,6 +46,13 @@ public static partial class InteriorGenerator
                 bool front = MathF.Abs(v - _vF) < 0.6f && u > _u0 + 0.6f && u < _u1 - 0.6f && Vector2.Dot(new Vector2(d.Out.X, d.Out.Z), -_f.In) > 0.9f;
                 if (front && s.Openings.Any(o => o.Kind == "glass" && ShopDoorIn(d, o))) _kamShops.Add((d, u));
             }
+        }
+
+        /// <summary>The section's courtyard passages (D52), for the ground floor to keep clear.</summary>
+        private void KamPassages()
+        {
+            _kamPass.Clear();
+            foreach (var pw in PassagesHere()) _kamPass.Add((pw.U0, pw.U1));
         }
 
         internal static HashSet<Opening> ShopBoxesOf(Shell sh) => ShopBoxes(sh);
@@ -99,6 +108,19 @@ public static partial class InteriorGenerator
             }
             void Door(bool alongU, float line, float at, float w, string a, string b) => _doors.Add(new DoorPlan(alongU, line, at, w, DoorHeight, a, b, true));
             float landing = _v0 + Landing * 0.5f, landW = MathF.Min(DoorWidth, Landing - 0.2f);
+            // the brama (D52): a courtyard passage through this side's ground floor. The rooms stop at its walls (theirs a
+            // partition's half in, so they stand behind the passage's own); this side of it is planned as usual, narrower;
+            // beyond it only shops with their own street doors, else the space stays closed
+            if (st == 0)
+                foreach (var (pu0, pu1) in _kamPass)
+                {
+                    float xa = MathF.Min(X(pu0), X(pu1)), xb = MathF.Max(X(pu0), X(pu1));
+                    if (xb <= 0.05f || xa >= width - 0.05f) continue;
+                    float near = xa - Half, far = xb + Half;
+                    if (near >= 1.2f) KamSide(st, ci, e, side, near, core);
+                    if (width - far >= 2.5f) KamFarShops(st, ci, e, side, far, width, id);
+                    return;
+                }
             // the walls between rooms of a band, in x: near even splits, moved to miss the windows on that wall
             List<float> Cuts(float a, float b, float target, float min, int wall, float bias = 0f)
             {
@@ -249,6 +271,44 @@ public static partial class InteriorGenerator
                 for (int j = 0; j < front.Count; j++) _rooms[_rooms.IndexOf(front[j])].Rects[0] = R(fx[j], fx[j + 1], _v0, _v1);
             }
             if (behind) BehindStairs(e, $"{id}/storage0", id, "storage");
+        }
+
+        /// <summary>Beyond a passage on the ground floor (D52): a shop for each open shop door between <paramref
+        /// name="from"/> and <paramref name="to"/> (in x from the staircase wall), with a back room where it's deep enough;
+        /// no door to the landing (the passage is in the way). No shop door there: nothing, the space stays closed.</summary>
+        private void KamFarShops(int st, int ci, float e, int side, float from, float to, string id)
+        {
+            float cw = e + side * CoreHalf;
+            float U(float x) => cw + side * x;
+            float X(float u) => (u - cw) * side;
+            (Vector2, Vector2) R(float x0, float x1, float v0, float v1) => (new Vector2(MathF.Min(U(x0), U(x1)), v0), new Vector2(MathF.Max(U(x0), U(x1)), v1));
+            var shops = _kamShops.Where(sp => X(sp.U) > from + 0.6f && X(sp.U) < to - 0.6f).OrderBy(sp => X(sp.U)).ToList();
+            if (shops.Count == 0) return;
+            float depth = _v1 - _v0, vm = _v0 + Math.Clamp(depth * 0.45f, FrontMin, FrontMax);
+            var xs = new List<float> { from };
+            for (int j = 1; j < shops.Count; j++)
+            {
+                float x = (X(shops[j - 1].U) + X(shops[j].U)) * 0.5f;
+                if (x - xs[^1] >= 2.4f && to - x >= 2.4f) xs.Add(x);
+            }
+            xs.Add(to);
+            bool back = _v1 - vm >= YardMin;
+            for (int j = 0; j + 1 < xs.Count; j++)
+            {
+                float x0 = xs[j], x1 = xs[j + 1];
+                string sid = $"{id}/shop{j}b";
+                var shop = new RoomPlan(sid, "shop", sid, [R(x0, x1, _v0, back ? vm : _v1)]);
+                _rooms.Add(shop);
+                foreach (var sp in shops.Where(sp => X(sp.U) > x0 && X(sp.U) < x1)) _kamEntrances.Add((sp.Door.Id, shop.Id));
+                if (!shops.Any(sp => X(sp.U) > x0 && X(sp.U) < x1)) { _rooms.Remove(shop); continue; }   // no way in of its own
+                if (back && x1 - x0 >= SmallDoor + 0.6f)
+                {
+                    var br = new RoomPlan($"{sid}/backroom0", "backroom", sid, [R(x0, x1, vm, _v1)]);
+                    _rooms.Add(br);
+                    _doors.Add(new DoorPlan(true, vm, U((x0 + x1) * 0.5f), SmallDoor, DoorHeight, shop.Id, br.Id, true));
+                }
+                else if (back) shop.Rects[0] = R(x0, x1, _v0, _v1);
+            }
         }
 
         /// <summary>The room behind the staircase (the left side's, D49): a pantry or store room, with a door from

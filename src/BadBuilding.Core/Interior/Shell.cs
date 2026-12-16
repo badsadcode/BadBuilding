@@ -7,6 +7,10 @@ namespace BadBuilding.Interior;
 /// height range, and what fills it ("glass", "door", "glass_block", "shopfront").</summary>
 public sealed record Opening(Vector2 A, Vector2 B, float Y0, float Y1, string Kind);
 
+/// <summary>A way through the ground floor into a courtyard (D7, D52): its street end and yard end (the middle, at the
+/// floor), its width, and the height of its ceiling.</summary>
+public sealed record PassageWay(Vector3 Street, Vector3 Yard, float Width, float Ceiling);
+
 /// <summary>An entrance door of the exterior: where it stands (on the wall, at the floor) and which way is out.</summary>
 public sealed record EntranceDoor(string Id, Vector3 Position, Vector3 Out);
 
@@ -43,8 +47,12 @@ public sealed record Shell
     /// <summary>How abandoned the building is (D46), and where its roof has fallen in (centre on the roof, radius).</summary>
     public float Decay { get; init; }
     public IReadOnlyList<(Vector3 Centre, float Radius)> RoofHoles { get; init; } = [];
+    /// <summary>The courtyards and light wells (D52): the footprint's holes, as rings.</summary>
+    public IReadOnlyList<IReadOnlyList<Vector2>> Yards { get; init; } = [];
+    /// <summary>The ways through the ground floor into the courtyards (D7, D52).</summary>
+    public IReadOnlyList<PassageWay> Passages { get; init; } = [];
 
-    /// <summary>The styles whose buildings get interiors so far (D33: blocks of flats with staircases; D45: houses; D49: street-front tenements).</summary>
+    /// <summary>The styles whose buildings get interiors so far (D33: blocks of flats with staircases; D45: houses; D49: street-front tenements; D52: a courtyard tenement's front house).</summary>
     public static readonly HashSet<string> Styles = ["prl_block", "apartments", "house", "kamienica"];
 
     /// <summary>The shell of a generated building, or null when it can't have an interior yet (style, holes, a part
@@ -52,7 +60,8 @@ public sealed record Shell
     public static Shell? Of(Building b)
     {
         var plan = b.Plan;
-        if (plan == null || !Styles.Contains(plan.Style) || b.Request.Holes.Count > 0 || b.Request.Raised) return null;
+        // courtyards: a tenement's front house gets its interior (D52); other styles with holes don't yet
+        if (plan == null || !Styles.Contains(plan.Style) || b.Request.Holes.Count > 0 && plan.Style != "kamienica" || b.Request.Raised) return null;
         if (plan.Levels.Value < 2 && plan.Style != "house") return null;   // a house may have one storey (D45)
         var doors = b.Markers.Where(m => m.Kind == "entrance").Select(m => new EntranceDoor(m.Id, m.Position, m.Direction)).ToList();
         if (doors.Count == 0) return null;
@@ -74,7 +83,24 @@ public sealed record Shell
             RoofHoles = b.Markers.Where(m => m.Kind == "roof_hole").Select(m => (m.Position, m.Size.X)).ToList(),
             Balconies = b.Markers.Where(m => m.Kind is "balcony" or "loggia")
                                  .Select(m => new BalconySite(m.Position, m.Direction, m.Size.X, m.Size.Y) { Loggia = m.Kind == "loggia" }).ToList(),
+            Yards = plan.Edges.Where(e => e.Ring > 0).GroupBy(e => e.Ring).OrderBy(g => g.Key).Select(g => (IReadOnlyList<Vector2>)g.OrderBy(e => e.Index).Select(e => e.A).ToList()).ToList(),
+            Passages = PassagesOf(b),
         };
+    }
+
+    /// <summary>The ground floor's passages (D7), read back from their modules and the markers at their two ends.</summary>
+    private static List<PassageWay> PassagesOf(Building b)
+    {
+        var res = new List<PassageWay>();
+        foreach (var m in b.Modules.Where(x => x.Type == "passage"))
+        {
+            var street = b.Markers.FirstOrDefault(k => k.Id == m.Id + ".street");
+            var yard = b.Markers.FirstOrDefault(k => k.Id == m.Id + ".courtyard");
+            if (street == null || yard == null || m.Extras is not { } x) continue;
+            float width = Convert.ToSingle(x["width"]), clear = Convert.ToSingle(x["clear_height"]);
+            res.Add(new PassageWay(street.Position, yard.Position, width, street.Position.Y + clear));
+        }
+        return res;
     }
 
     private static readonly HashSet<string> Fills = ["glass", "door", "glass_block", "shopfront", "balcony_door", "void"];

@@ -929,3 +929,23 @@ at) and the furniture keep-out all follow the axis (`HouseStairsAlongU`). The ch
 going on the right axes and refuses a doorway onto either of its sides. A flight along u needs a room about four
 metres across, so in a generated house it usually goes with merging the hall and a room. Off by default: generated
 interiors and the D48 round trip are unchanged, bit for bit.
+
+## D52 — Courtyard tenements, first cut: the front house (Tecton, 16 Dec 2026)
+D49 gave street-front tenements interiors; a tenement built round a courtyard had none. Now its **front house**, the
+range along the street in front of the yard, gets one, by D49's rules, and the wings (oficyny) stay closed.
+* **The shell knows the yards and passages.** `Shell.Of` takes a kamienica with holes (other styles with holes still
+  get no shell); `Shell.Yards` are its holes, `Shell.Passages` its ways through the ground floor (D7), read back from
+  the passage modules and their two end markers: the street and yard ends, the width and the ceiling.
+* **The front house ends at the yard.** The planner's cross-sections count the yard's walls, so the section in front
+  of the yard runs from the street wall to the yard wall (the corners over the side wings belong to it too). A yard too
+  close to the street (under 8.5 m of house) gives no section, and says so.
+* **The brama stays a passage.** On the ground floor no room stands in it: the rooms beside it stop half a partition
+  short of its edges, so their walls stand behind the passage's own side walls; the outer walls are open at both its
+  ends (faces and physics), as for a door, and the ground floor's slab leaves it out (the passage runs at street
+  level: a slab there would be a half-metre step at its mouth). The side of the staircase it cuts is planned as usual up to it; beyond it
+  only shops with their own street doors (and back rooms), else that ground floor stays closed. Upstairs, the flats run
+  over the brama as before.
+* The yard doors behind the street staircases (D8) open onto rooms of the flats, so they stay shut for now.
+* **Not yet (Noor, Q13):** the side and rear wings. A side wing's staircase starts at a yard door on its side, at right
+  angles to the front house's, and an authored plan (D48) has one frame for all its sections; wings need a frame of
+  their own per section. And the pokój berliński, the corner room joining the front house to a side wing.
