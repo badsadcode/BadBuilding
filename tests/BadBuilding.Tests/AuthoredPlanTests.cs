@@ -133,6 +133,31 @@ public class AuthoredPlanTests
     private static AuthoredRoom RoomOf(AuthoredStorey s, string name) => s.Rooms.First(r => r.Id.EndsWith("/" + name, StringComparison.Ordinal));
 
     [Fact]
+    public void A_house_flight_turned_round_climbs_the_other_way()
+    {
+        // D50: the same flight with Reverse climbs towards -v: its foot at V1, its top (and the arrival upstairs) at V0
+        var s = ShellOf(House());
+        var p = InteriorGenerator.Plan(s, out _)!;
+        var stair = p.Sections[0].Stairs.Single(x => x.Kind == "straight");
+        var fl = stair.Flight!;
+        stair.Reverse = true;
+        var back = AuthoredPlan.FromJson(p.ToJson());
+        Assert.True(back.Sections[0].Stairs.Single(x => x.Kind == "straight").Reverse);
+        var m = Build(s, back);
+        var f = m.Frame;
+        // the steps: the highest tread is at the V0 end now, the lowest at V1
+        var treads = m.Mesh.Groups["stair"].Select(i => m.Mesh.Positions[i]).Where(q => q.Y < m.Floor + m.StoreyHeight + 0.01f).ToList();
+        var top = treads.MaxBy(q => q.Y); var low = treads.Where(q => q.Y > m.Floor + 0.05f).MinBy(q => q.Y);
+        Assert.True(f.Local(new Vector2(top.X, top.Z)).V < f.Local(new Vector2(low.X, low.Z)).V, "the flight still rises towards +v");
+        Assert.True(MathF.Abs(f.Local(new Vector2(top.X, top.Z)).V - fl.V0) < 0.5f);
+        // the walk up rises the same way
+        var ramp = m.Colliders.Single(c => c.AxisY.Y < 0.999f && MathF.Abs(f.Local(new Vector2(c.Centre.X, c.Centre.Z)).U - (fl.U0 + fl.U1) / 2) < 0.3f);
+        var along = Vector3.Cross(ramp.AxisX, ramp.AxisY);
+        var risesTowardsV = Vector3.Dot(along, new Vector3(f.In.X, 0, f.In.Y)) * along.Y;
+        Assert.True(risesTowardsV < 0, "the ramp rises towards +v");
+    }
+
+    [Fact]
     public void Two_rooms_merged_into_one()
     {
         var s = ShellOf(House());

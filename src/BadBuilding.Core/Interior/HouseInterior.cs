@@ -16,6 +16,7 @@ public static partial class InteriorGenerator
         private (float U0, float U1, float V0, float V1)? _flight;   // the straight flight (and the well above it)
         private int _steps;
         private bool _wallAtU0;                            // the flight's closed side is against the wall at its U0
+        private bool _reverse;                             // the flight climbs towards -v (its foot at V1), D50
         private const float FlightWidth = 1.05f, StepRun = 0.27f, MaxRiser = 0.19f;
 
         /// <summary>
@@ -279,11 +280,12 @@ public static partial class InteriorGenerator
         {
             if (WellOn(st) is { } well)
             {
-                // a rail along the well's open side and its front end; you arrive over its back end
+                // a rail along the well's open side and its front end; you arrive over its back end (the top of the
+                // flight: V1, or V0 for a reversed one, D50)
                 bool wallOnLeft = _wallAtU0;
                 float open = wallOnLeft ? well.U1 : well.U0;
                 RailV(open, well.V0, well.V1, f);
-                Rail(well.U0, well.U1, well.V0, f);
+                Rail(well.U0, well.U1, _reverse ? well.V1 : well.V0, f);
             }
             if (FlightFrom(st) is not { } fl) return;
             float sh = s.StoreyHeight, h = sh / _steps, r = (fl.V1 - fl.V0) / _steps;
@@ -292,15 +294,18 @@ public static partial class InteriorGenerator
             var innerN = left ? _f.AxisU : -_f.AxisU;
             for (int k = 0; k < _steps; k++)
             {
-                float va = fl.V0 + k * r, vb = va + r, yt = f + (k + 1) * h;
+                // step k from the foot: at V0 going +v, or at V1 going -v when reversed (D50); its riser faces the foot
+                float va = _reverse ? fl.V1 - (k + 1) * r : fl.V0 + k * r, vb = va + r, yt = f + (k + 1) * h;
                 HQuad("stair", fl.U0, fl.U1, va, vb, yt, true);
-                VQuad("stair", true, va, fl.U0, fl.U1, yt - h, yt, -_f.AxisV);
+                if (_reverse) VQuad("stair", true, vb, fl.U0, fl.U1, yt - h, yt, _f.AxisV);
+                else VQuad("stair", true, va, fl.U0, fl.U1, yt - h, yt, -_f.AxisV);
                 // the closed side under the steps (a cupboard under the stairs), and its physics
                 Face("plaster", false, inner, va, vb, f, yt, innerN, f);
                 Box(false, left ? inner - 0.04f : inner, left ? inner : inner + 0.04f, va, vb, f, yt - 0.02f);
             }
             // the walk up: a ramp through the step nosings
-            Ramp(fl.U0, fl.U1, fl.V0 - r, f, fl.V1 - r, f + sh);
+            if (_reverse) Ramp(fl.U0, fl.U1, fl.V1 + r, f, fl.V0 + r, f + sh);
+            else Ramp(fl.U0, fl.U1, fl.V0 - r, f, fl.V1 - r, f + sh);
         }
 
         /// <summary>A rail along v at <paramref name="u"/> (the stairwell's open side).</summary>

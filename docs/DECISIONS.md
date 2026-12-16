@@ -910,3 +910,12 @@ without holes, and `Interior/KamienicaInterior.cs` plans it on the block's secti
 * **Next:** courtyard buildings, i.e. the front house past the brama, and the oficyny (side and rear wings) reached
   from the yard staircases (D7, D8). Each wing a section of its own with its staircase at the yard door, and smaller
   flats. Noor's answer to Q13 first.
+
+## D50 — A house's flight can climb the other way (Tecton, 16 Dec 2026)
+Tecton's authors can move a house's flight (its T33) and now turn it round. `AuthoredStair.Reverse` (straight flights):
+the flight climbs towards -v, its foot at `Flight.V1` and its top at `V0`. Everything that knew which end was which
+follows it: the steps are laid from V1 with their risers facing +v, the walk-up ramp rises towards -v, the rail across
+the well upstairs stands at the end you don't arrive at (V1), and the furniture keep-out (D45) leaves room at the foot
+(V1 side downstairs) and at the arrival (V0 side upstairs). The check needs nothing new: a flight inside one room,
+doors clear of its sides. The generator never reverses its own flights, so generated interiors and the round trip
+(D48) are unchanged, bit for bit. A flight along u (turned a quarter) is not here yet.
