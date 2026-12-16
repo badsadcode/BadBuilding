@@ -115,7 +115,7 @@ public static partial class InteriorGenerator
         {
             _id = $"{s.Id}/interior";
             if (s.Style == "house") return PlanHouse();   // D45
-            if (s.Style == "kamienica") return PlanKamienica();   // D49
+            bool kam = s.Style == "kamienica";   // D49: the tenement, planned on the block's sections and staircases
             var ring = s.Outer;
             int n = ring.Count;
             if (n < 4) return null;
@@ -172,7 +172,7 @@ public static partial class InteriorGenerator
                 k = j + 1;
             }
 
-            var plan = NewPlan("block", s.Levels);
+            var plan = NewPlan(kam ? "kamienica" : "block", s.Levels);
             var whys = new List<string>();
             foreach (var (ra, rb) in runs)
             {
@@ -215,6 +215,14 @@ public static partial class InteriorGenerator
                             if (wdt < RoomyPlan.MinFlat && wdt + RoomyPlan.Core - TightPlan.Core >= TightPlan.MinFlat) roomy = false;
                     (CoreHalf, Hall, MinFlat) = roomy ? RoomyPlan : TightPlan;
                 }
+                // a tenement's staircase stands in its door's bay (D49): the narrow one where the roomy one would run
+                // into the windows (or shop fronts) of the bays beside it
+                if (kam)
+                {
+                    KamSection();
+                    bool Hits(float half) => _cores.Any(e => _kamOpen.Any(o => o.Side == 0 && (e - half > o.A0 - 0.15f && e - half < o.A1 + 0.15f || e + half > o.A0 - 0.15f && e + half < o.A1 + 0.15f)));
+                    if (CoreHalf > TightPlan.Core && Hits(CoreHalf) && !Hits(TightPlan.Core)) (CoreHalf, Hall, MinFlat) = TightPlan;
+                }
 
                 var sec = new AuthoredSection { Box = new PlanRect(_uMin, _vF, _uMax, _depth) };
                 for (int i = 0; i < _cores.Count; i++)
@@ -222,7 +230,12 @@ public static partial class InteriorGenerator
                     sec.Entrances.Add(new AuthoredEntrance { Door = mine[i].Id, Room = $"{_id}/s0/c{_coreBase + i}/stair" });
                     sec.Stairs.Add(new AuthoredStair { Kind = "dogleg", U = _cores[i], HalfWidth = CoreHalf, Landing = Landing, Run = StairRun, HalfLanding = HalfLanding });
                 }
-                for (int st = 0; st < s.Levels; st++) { Storey(st); sec.Storeys.Add(StoreyOf(st)); }
+                for (int st = 0; st < s.Levels; st++)
+                {
+                    if (kam) KamStorey(st); else Storey(st);
+                    sec.Storeys.Add(StoreyOf(st));
+                }
+                if (kam) foreach (var (sd, sr) in _kamEntrances) sec.Entrances.Add(new AuthoredEntrance { Door = sd, Room = sr });
                 _coreBase += _cores.Count;
                 plan.Sections.Add(sec);
             }
@@ -240,8 +253,10 @@ public static partial class InteriorGenerator
         private void BlockOpenings(List<EntranceDoor> mine, List<EntranceDoor> shops)
         {
             _segOpen.Clear();
+            var boxes = ShopBoxes(s);
             foreach (var o in s.Openings)
             {
+                if (boxes.Contains(o)) continue;
                 var (ua, va) = _f.Local(o.A); var (ub, vb) = _f.Local(o.B);
                 float um = (ua + ub) * 0.5f, vm = (va + vb) * 0.5f;
                 bool inU = um > _uMin - 0.1f && um < _uMax + 0.1f, inV = vm > _vF - 0.1f && vm < _depth + 0.1f;
@@ -260,7 +275,8 @@ public static partial class InteriorGenerator
                 if (shop != null)
                 {
                     float at = side < 2 ? _f.Local(new Vector2(shop.Position.X, shop.Position.Z)).U : 0;
-                    float d0 = MathF.Max(a0, at - ShopDoor * 0.5f), d1 = MathF.Min(a1, at + ShopDoor * 0.5f);
+                    // centred on the exterior's door, slid along to stay inside the window
+                    float d0 = Math.Clamp(at - ShopDoor * 0.5f, a0, MathF.Max(a0, a1 - ShopDoor)), d1 = MathF.Min(a1, d0 + ShopDoor);
                     if (d0 - a0 > 0.25f) _segOpen.Add((side, a0, d0, o.Y0, o.Y1, "glass"));
                     _segOpen.Add((side, d0, d1, shop.Position.Y, o.Y1, "door"));
                     if (a1 - d1 > 0.25f) _segOpen.Add((side, d1, a1, o.Y0, o.Y1, "glass"));
@@ -283,6 +299,27 @@ public static partial class InteriorGenerator
 
         /// <summary>The way into a shop (D49): wider than the exterior's 0.95 m door, to game scale (D11).</summary>
         private const float ShopDoor = 1.15f;
+
+        /// <summary>The exterior draws a shop's door and its stall riser as boxes in front of the display window
+        /// (D9); read back from the facade they look like door openings. They are not holes in the wall.</summary>
+        private static HashSet<Opening> ShopBoxes(Shell s)
+        {
+            var res = new HashSet<Opening>(ReferenceEqualityComparer.Instance);
+            if (s.ShopDoors.Count == 0) return res;
+            var windows = s.Openings.Where(o => o.Kind == "glass" && s.ShopDoors.Any(d => ShopDoorIn(d, o))).ToList();
+            foreach (var o in s.Openings)
+            {
+                if (o.Kind != "door") continue;
+                foreach (var w in windows)
+                {
+                    var dir = w.B - w.A; float len = dir.Length(); dir /= len;
+                    float ta = Vector2.Dot(o.A - w.A, dir), tb = Vector2.Dot(o.B - w.A, dir);
+                    if (Polygon.DistanceToSegment(o.A, w.A, w.B) < 0.05f && Polygon.DistanceToSegment(o.B, w.A, w.B) < 0.05f
+                        && MathF.Min(ta, tb) > -0.05f && MathF.Max(ta, tb) < len + 0.05f && o.Y1 <= w.Y1 + 0.05f) { res.Add(o); break; }
+                }
+            }
+            return res;
+        }
 
         /// <summary>Whether a shop door stands in a display window: on its line, within its ends, at its foot.</summary>
         private static bool ShopDoorIn(EntranceDoor e, Opening o)

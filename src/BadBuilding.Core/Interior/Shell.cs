@@ -44,8 +44,8 @@ public sealed record Shell
     public float Decay { get; init; }
     public IReadOnlyList<(Vector3 Centre, float Radius)> RoofHoles { get; init; } = [];
 
-    /// <summary>The styles whose buildings get interiors so far (D33: blocks of flats with staircases; D45: houses).</summary>
-    public static readonly HashSet<string> Styles = ["prl_block", "apartments", "house"];
+    /// <summary>The styles whose buildings get interiors so far (D33: blocks of flats with staircases; D45: houses; D49: street-front tenements).</summary>
+    public static readonly HashSet<string> Styles = ["prl_block", "apartments", "house", "kamienica"];
 
     /// <summary>The shell of a generated building, or null when it can't have an interior yet (style, holes, a part
     /// in the air, no entrance, a single storey).</summary>

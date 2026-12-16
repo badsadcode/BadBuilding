@@ -401,8 +401,10 @@ public static partial class InteriorGenerator
         {
             var b = sec.Box;
             float iu0 = b.U0 + OuterT, iu1 = b.U1 - OuterT, iv0 = b.V0 + OuterT, iv1 = b.V1 - OuterT;
+            var boxes = Work.ShopBoxesOf(shell);
             foreach (var o in shell.Openings)
             {
+                if (boxes.Contains(o)) continue;
                 var (ua, va) = f.Local(o.A); var (ub, vb) = f.Local(o.B);
                 float um = (ua + ub) * 0.5f, vm = (va + vb) * 0.5f;
                 bool inU = um > b.U0 - 0.1f && um < b.U1 + 0.1f, inV = vm > b.V0 - 0.1f && vm < b.V1 + 0.1f;

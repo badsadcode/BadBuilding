@@ -76,6 +76,8 @@ public static class NoorFengShui
                 case "bathroom": Bathroom(w); break;
                 case "hall": Hall(w); break;
                 case "storage": Storage(w); break;
+                case "shop": Shop(w); break;          // D49: a tenement's shop and its back room
+                case "backroom": Storage(w); break;
             }
             foreach (var p in w.Placed)
             {
@@ -385,6 +387,20 @@ public static class NoorFengShui
         AgainstWall(w, "coat_rack", 0.8f, 0.3f, 1.8f, (e, r) => NearestDoor(w, r) < 2f ? 1f : 0f, tall: true, access: false);
     }
 
+    /// <summary>A shop (D49): a counter facing the way in from the street, shelves along the walls, a display
+    /// stand in the middle of a big one.</summary>
+    private static void Shop(RoomWork w)
+    {
+        AgainstWall(w, "shop_counter", MathF.Min(2.4f, MathF.Max(w.Area.W, w.Area.H) * 0.4f), 0.7f, 0.95f,
+            (e, r) => NearestDoor(w, r) * 0.3f + (EdgeHasWindow(w, e) ? -2f : 0f) + Corner(w, e, r) * 0.3f);
+        for (int k = 0; k < 4; k++) AgainstWall(w, "shelves", 1.2f, 0.45f, 2.0f, (e, r) => Corner(w, e, r) - (EdgeHasWindow(w, e) ? 1f : 0f), tall: true);
+        if (w.Room.Area >= 20f)
+        {
+            var centre = w.Area.Centre;
+            FreeStanding(w, "display_stand", 1.2f, 0.8f, 1.1f, r => -Vector2.Distance(r.Centre, centre));
+        }
+    }
+
     private static void Storage(RoomWork w)
     {
         for (int k = 0; k < 3; k++) AgainstWall(w, "shelves", 1.2f, 0.45f, 2.0f, (e, r) => Corner(w, e, r), tall: true);
@@ -410,7 +426,7 @@ public static class NoorFengShui
     private static readonly Dictionary<string, string> Loot = new()
     {
         ["nightstand"] = "drawer", ["wardrobe"] = "wardrobe", ["desk"] = "drawer", ["bookshelf"] = "shelf", ["tv_unit"] = "drawer",
-        ["fridge"] = "fridge", ["counter"] = "cupboard", ["basin"] = "medicine", ["shoe_cabinet"] = "drawer", ["shelves"] = "shelf",
+        ["fridge"] = "fridge", ["counter"] = "cupboard", ["shop_counter"] = "till", ["display_stand"] = "shelf", ["basin"] = "medicine", ["shoe_cabinet"] = "drawer", ["shelves"] = "shelf",
     };
 
     private static void Build(InteriorModel m, RoomWork w, Spot p, int n)
