@@ -193,6 +193,9 @@ public class KamienicaInteriorTests
         // and it's open at both ends: no physics across it on the ground floor
         var streetEnd = new Vector3(pw.Street.X, m.Floor + 1, pw.Street.Z) - new Vector3(m.Frame.In.X, 0, m.Frame.In.Y) * 0.15f;
         Assert.DoesNotContain(m.Colliders, c => Inside(c, streetEnd));
+        // nor under it: its floor is the street's, not the ground floor's slab (a step you couldn't walk up)
+        var under = new Vector3(pw.Street.X, m.Floor - 0.1f, pw.Street.Z) + new Vector3(m.Frame.In.X, 0, m.Frame.In.Y) * 3f;
+        Assert.DoesNotContain(m.Colliders, c => Inside(c, under));
         // flats upstairs, as in a street-front tenement
         Assert.Contains(m.Rooms, r => r.Storey == 2 && r.Kind == "kitchen");
     }

@@ -910,7 +910,19 @@ public static partial class InteriorGenerator
         private void Floors(int st, float f)
         {
             float t = st == 0 ? 0.3f : Slab;
-            if (st == 0) { Box(true, _v0, _v1, _u0, _u1, f - t, f); return; }
+            if (st == 0)
+            {
+                // the ground floor's slab, whole but for the courtyard passages (D52), which run at street level
+                float from = _u0;
+                foreach (var pw in PassagesHere().OrderBy(x => x.U0))
+                {
+                    if (pw.U1 <= _u0 || pw.U0 >= _u1) continue;
+                    if (pw.U0 > from) Box(true, _v0, _v1, from, pw.U0, f - t, f);
+                    from = MathF.Max(from, pw.U1);
+                }
+                if (_u1 > from) Box(true, _v0, _v1, from, _u1, f - t, f);
+                return;
+            }
             float cur = _u0;
             foreach (var e in _cores)
             {
