@@ -114,6 +114,7 @@ public static partial class InteriorGenerator
 
             var used = new HashSet<string>();
             var main = _f;
+            var through = ThroughDoors(p);
             foreach (var sec in p.Sections)
             {
                 _sec = sec;
@@ -159,6 +160,16 @@ public static partial class InteriorGenerator
                 }
                 if (_house) HouseOpenings(mine[0]);
                 else BlockOpenings(mine, shops);
+                // doorways through to the next section (D54): a hole in this section's wall on the line they share
+                foreach (var (st, d) in through)
+                {
+                    var (al, line, at) = Turned(d.AlongU, d.Line, d.At, sec.ToLocal, sec.Turn);
+                    int side = al ? (MathF.Abs(line - _vF) < 0.05f ? 0 : MathF.Abs(line - _depth) < 0.05f ? 1 : -1)
+                                  : (MathF.Abs(line - _uMin) < 0.05f ? 2 : MathF.Abs(line - _uMax) < 0.05f ? 3 : -1);
+                    float lo = al ? _uMin : _vF, hi = al ? _uMax : _depth;
+                    if (side < 0 || at < lo || at > hi) continue;
+                    _segOpen.Add((side, at - d.Width * 0.5f, at + d.Width * 0.5f, F(st), F(st) + d.Height, "through"));
+                }
                 _m.Openings.AddRange(_segOpen);
 
                 // furniture keeps off a house's flight and the well over it (D45)
@@ -231,6 +242,21 @@ public static partial class InteriorGenerator
         }
     }
 
+    /// <summary>The doorways joining rooms of two sections (D54), with their storeys: a room of the storey's own
+    /// section on one side, another section's on the other.</summary>
+    private static List<(int Storey, AuthoredDoor Door)> ThroughDoors(AuthoredPlan p)
+    {
+        var res = new List<(int, AuthoredDoor)>();
+        foreach (var sec in p.Sections)
+            foreach (var sto in sec.Storeys)
+            {
+                var mine = sto.Rooms.Select(r => r.Id).ToHashSet();
+                foreach (var d in sto.Doors)
+                    if (mine.Contains(d.From) != mine.Contains(d.To)) res.Add((sto.Storey, d));
+            }
+        return res;
+    }
+
     private static Frame FrameOf(AuthoredPlan p)
     {
         var d = new Vector2(p.Frame.UX, p.Frame.UZ);
@@ -281,6 +307,7 @@ public static partial class InteriorGenerator
         var doorsUsed = new HashSet<string>();
         // every rectangle by storey, for the overlap and reach checks across sections
         var byStorey = new Dictionary<int, List<(AuthoredRoom Room, PlanRect R)>>();
+        var home = new Dictionary<string, (int Section, int Storey)>();   // each room's section and storey
         string? RoomAt(int st, float u, float v) =>
             byStorey.TryGetValue(st, out var l) ? l.FirstOrDefault(x => u > x.R.U0 && u < x.R.U1 && v > x.R.V0 && v < x.R.V1).Room?.Id : null;
         bool Finite(params float[] xs) => xs.All(float.IsFinite);
@@ -318,6 +345,7 @@ public static partial class InteriorGenerator
                 if (!byStorey.TryGetValue(sto.Storey, out var list)) byStorey[sto.Storey] = list = [];
                 foreach (var r in sto.Rooms)
                 {
+                    home.TryAdd(r.Id, (si, sto.Storey));
                     string rw = $"room '{r.Id}' (storey {sto.Storey})";
                     if (string.IsNullOrEmpty(r.Id) || !allIds.Add(r.Id)) Err("plan.room_id", $"{rw}: ids must be given and unique.");
                     if (!RoomKinds.Contains(r.Kind)) Warn("plan.room_kind", $"{rw}: kind '{r.Kind}' is not one the furnisher knows.");
@@ -417,17 +445,33 @@ public static partial class InteriorGenerator
                 {
                     var d = sto.Doors[di];
                     string dw = $"doorway {d.From} -> {d.To} (storey {sto.Storey})";
-                    if (!ids.ContainsKey(d.From) || !ids.ContainsKey(d.To) || d.From == d.To) { Err("plan.door_rooms", $"{dw}: joins rooms that aren't two rooms of this storey."); continue; }
+                    // a doorway through to the next section (D54): one of its rooms is the other section's, on this
+                    // storey, and it stands on the line the two sections' boxes share
+                    string? other = ids.ContainsKey(d.From) ? d.To : ids.ContainsKey(d.To) ? d.From : null;
+                    bool through = other != null && !ids.ContainsKey(other) && home.TryGetValue(other, out var oh) && oh.Storey == sto.Storey && oh.Section != si;
+                    if (through)
+                    {
+                        var ob = p.Sections[home[other!].Section].Box;
+                        bool Edge(PlanRect bx, float x) => d.AlongU ? MathF.Abs(bx.V0 - x) < 0.05f || MathF.Abs(bx.V1 - x) < 0.05f : MathF.Abs(bx.U0 - x) < 0.05f || MathF.Abs(bx.U1 - x) < 0.05f;
+                        float lo = MathF.Max(d.AlongU ? sec.Box.U0 : sec.Box.V0, d.AlongU ? ob.U0 : ob.V0), hi = MathF.Min(d.AlongU ? sec.Box.U1 : sec.Box.V1, d.AlongU ? ob.U1 : ob.V1);
+                        if (!Edge(sec.Box, d.Line) || !Edge(ob, d.Line) || d.At - d.Width * 0.5f < lo + OuterT || d.At + d.Width * 0.5f > hi - OuterT)
+                        { Err("plan.door_wall", $"{dw}: a doorway to another section stands on the line their boxes share."); continue; }
+                        if (byStorey[sto.Storey].Any(x => (x.Room.Id == d.From || x.Room.Id == d.To) && x.Room.Kind == "stair"))
+                        { Err("plan.door_stair", $"{dw}: a staircase is entered from its own section."); continue; }
+                        if (d.Leaf) { Err("plan.door_leaf", $"{dw}: a doorway to another section has no door leaf (yet)."); continue; }
+                    }
+                    else if (!ids.ContainsKey(d.From) || !ids.ContainsKey(d.To) || d.From == d.To) { Err("plan.door_rooms", $"{dw}: joins rooms that aren't two rooms of this storey."); continue; }
                     if (!Finite(d.Line, d.At, d.Width, d.Height) || d.Width < MinDoorWidth - 1e-3f || d.Height < MinDoorHeight - 1e-3f || d.Height > shell.StoreyHeight - Slab)
                     { Err("plan.door_size", $"{dw}: {d.Width:0.00} × {d.Height:0.00} m; game scale needs {MinDoorWidth} × {MinDoorHeight} m at least, under the ceiling (D11)."); continue; }
                     // the wall between the two rooms, all along the doorway
                     bool ok = true;
                     int sides = 0;
+                    float probe = through ? OuterT + 0.12f : 0.12f;   // past the outer wall each side of the line
                     for (float t = -d.Width * 0.5f + 0.03f; t <= d.Width * 0.5f - 0.03f + 1e-4f; t += MathF.Max(0.05f, (d.Width - 0.06f) / 12f))
                     {
                         float a = d.At + t;
-                        string? neg = d.AlongU ? RoomAt(sto.Storey, a, d.Line - 0.12f) : RoomAt(sto.Storey, d.Line - 0.12f, a);
-                        string? pos = d.AlongU ? RoomAt(sto.Storey, a, d.Line + 0.12f) : RoomAt(sto.Storey, d.Line + 0.12f, a);
+                        string? neg = d.AlongU ? RoomAt(sto.Storey, a, d.Line - probe) : RoomAt(sto.Storey, d.Line - probe, a);
+                        string? pos = d.AlongU ? RoomAt(sto.Storey, a, d.Line + probe) : RoomAt(sto.Storey, d.Line + probe, a);
                         int here = neg == d.From && pos == d.To ? 1 : neg == d.To && pos == d.From ? 2 : 0;
                         if (here == 0 || sides != 0 && here != sides) { ok = false; break; }
                         sides = here;

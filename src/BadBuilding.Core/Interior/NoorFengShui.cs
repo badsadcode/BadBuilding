@@ -110,7 +110,8 @@ public static class NoorFengShui
                 if (alongU != e < 2) continue;
                 float line = RawLine(e), across = alongU ? v : u, along = alongU ? u : v;
                 var (lo, hi) = e < 2 ? (raw.U0, raw.U1) : (raw.V0, raw.V1);
-                if (MathF.Abs(across - line) > 0.15f || along < lo - 0.05f || along > hi + 0.05f) continue;
+                // a doorway through to the next section (D54) stands an outer wall's thickness (0.3 m) out
+                if (MathF.Abs(across - line) > 0.35f || along < lo - 0.05f || along > hi + 0.05f) continue;
                 AddOpening(w, e, along - d.Width * 0.5f, along + d.Width * 0.5f, d.Width + 0.15f);
             }
         }

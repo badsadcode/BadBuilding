@@ -983,3 +983,26 @@ rear wing get theirs, each reached from the yard by a staircase of its own.
 * **Not yet (Noor, Q13):** the pokój berliński (the corner room joining the front house to a side wing: the corners
   stay with the front house and the rear wing, walls between them), and the poorer rear wing's shared WC on the half
   landing (every flat gets its own bathroom where one fits, game scale).
+
+## D54 — The pokój berliński (Tecton, 16 Dec 2026)
+Where a side wing meets a courtyard tenement's front house, the front house's flat behind the wall now reaches round
+the corner into the wing: the wing's end room becomes its **pokój berliński**, the big corner room lit from the yard.
+The flat's own back rooms there were blind (the wing stands against them), and the Berlin room is what solved that in
+the real ones.
+* **Doorways between sections.** An `AuthoredDoor` may join a room of its storey's own section to a room of another
+  section on the same storey (it's kept in either section's storey). It stands on the line the two sections' boxes
+  share (each box's edge), clear of their outer walls' ends, an open doorway (`Leaf` false: no leaf through two walls
+  yet). `Check` reads both sides of it past the outer walls; refuses one off the shared line (`plan.door_wall`), with a
+  leaf (`plan.door_leaf`) or into a staircase (`plan.door_stair`). The builder cuts it through both sections' outer
+  walls (a hole of kind "through": reveals, jambs, a floor across the joint, open physics, no aperture) and it is a
+  doorway of the model like any other (reach, furniture: the furnisher finds doorways an outer wall's thickness off a
+  room's edge now).
+* **The planner's Berlin room.** For each side wing on each storey: its end room against the front house (the street-
+  front sections, not the rear wing), and the front house's room behind the wall from a flat (living room, bedroom,
+  hall, kitchen, in that order; not a bathroom, store, staircase or shop) sharing at least a doorway's width of it. The
+  end room becomes a living room of the front house's flat, with a doorway through in the middle of what they share.
+  The wing's flat gives it up only if it keeps its kitchen and a living room (its doorway into the end room goes); a
+  one-room flat there becomes the corner room whole, keeping its door to the wing's landing (the back stairs, the
+  kuchenne schody). None where the front house has no flat behind the wall (shops on the ground floor).
+* **Not yet:** a door leaf in a doorway between sections; the user drawing one (Tecton can't: the rooms are two outer
+  walls apart); the poorer wings' shared WC (Noor, Q13).

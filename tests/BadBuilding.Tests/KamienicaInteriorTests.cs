@@ -248,6 +248,51 @@ public class KamienicaInteriorTests
             : (MathF.Abs(q.Min.X - a.Line) < 0.02f || MathF.Abs(q.Max.X - a.Line) < 0.02f) && a.A1 > q.Min.Y && a.A0 < q.Max.Y;
     }
 
+    [Theory]
+    [InlineData(1UL)]
+    [InlineData(2UL)]
+    [InlineData(3UL)]
+    public void A_side_wing_joins_the_front_house_by_a_pokoj_berlinski(ulong seed)
+    {
+        var (_, s, m) = Make(Wings(seed));
+        var secs = m.Plan!.Sections;
+        var home = new Dictionary<string, int>();
+        for (int i = 0; i < secs.Count; i++) foreach (var r in secs[i].Storeys.SelectMany(x => x.Rooms)) home[r.Id] = i;
+        var rooms = m.Rooms.ToDictionary(r => r.Id);
+        var through = m.Doors.Where(d => home.TryGetValue(d.From, out var a) && home.TryGetValue(d.To, out var b) && a != b).ToList();
+        Assert.NotEmpty(through);
+        foreach (var d in through)
+        {
+            // from a side wing's end room into the front house, the two one flat
+            var (w, f) = secs[home[d.From]].Turn != 0 ? (rooms[d.From], rooms[d.To]) : (rooms[d.To], rooms[d.From]);
+            Assert.Equal(0, home[f.Id]);
+            Assert.Contains(secs[home[w.Id]].Turn, new[] { 1, 3 });
+            Assert.Equal("living", w.Kind);
+            Assert.NotNull(f.Flat);
+            Assert.Equal(f.Flat, w.Flat);
+            // the wing's own flat goes no further than its landing: the pokój's only other door is the back stairs
+            Assert.All(m.Doors.Where(o => o != d && (o.From == w.Id || o.To == w.Id)), o => Assert.Equal("stair", rooms[o.From == w.Id ? o.To : o.From].Kind));
+            // and the doorway is open, with a floor through the two walls
+            Assert.DoesNotContain(m.Colliders, c => Inside(c, d.Position + Vector3.UnitY));
+            Assert.Contains(m.Colliders, c => Inside(c, d.Position - Vector3.UnitY * 0.1f));
+        }
+        // not into the rear wing, nor on a ground floor of shops
+        Assert.DoesNotContain(through, d => secs[home[d.From]].Turn == 0 && home[d.From] != 0 || secs[home[d.To]].Turn == 0 && home[d.To] != 0);
+    }
+
+    [Fact]
+    public void A_doorway_between_sections_stands_on_their_shared_line_and_has_no_leaf()
+    {
+        var (_, s, m) = Make(Wings(1));
+        var p = m.ToAuthoredPlan();
+        var d = p.Sections.SelectMany(x => x.Storeys).SelectMany(x => x.Doors).First(d => p.Sections.All(x => x.Storeys.All(st => !(st.Rooms.Any(r => r.Id == d.From) && st.Rooms.Any(r => r.Id == d.To)))));
+        d.Leaf = true;
+        Assert.Contains(InteriorGenerator.Check(s, p).Issues, i => i.Code == "plan.door_leaf");
+        d.Leaf = false;
+        d.Line += 0.3f;
+        Assert.Contains(InteriorGenerator.Check(s, p).Issues, i => i.Code == "plan.door_wall");
+    }
+
     [Fact]
     public void A_wing_turned_the_wrong_way_is_refused()
     {

@@ -11,6 +11,9 @@ public static partial class InteriorGenerator
 {
     private sealed partial class Work
     {
+        private AuthoredPlan? _wingPlan;   // the plan the wings join (its front house planned already)
+        private int _fronts;               // how many of its sections are the street-front house's
+
         private const float WingKitchen = 3.2f, WingRoom = 4.2f, WingRoomMin = 2.8f, WingFlatMin = 3.0f, WingBath = 2.1f;
 
         /// <summary>The wings round each courtyard: the rear wing across the yard's back (and the corners beside it),
@@ -18,6 +21,7 @@ public static partial class InteriorGenerator
         private void KamWings(AuthoredPlan plan, List<(float U, float V)> outer, List<List<(float U, float V)>> yards, List<string> whys)
         {
             var main = _f;
+            _fronts = plan.Sections.Count;
             var rings = yards.Prepend(outer).ToList();
             float uLo = outer.Min(p => p.U), uHi = outer.Max(p => p.U);
             const float step = 0.5f;
@@ -139,13 +143,74 @@ public static partial class InteriorGenerator
                 sec.Entrances.Add(new AuthoredEntrance { Door = mine[i].Id, Room = $"{_id}/s0/c{_coreBase + i}/stair" });
                 sec.Stairs.Add(new AuthoredStair { Kind = "dogleg", U = sec.PlanAlong(_cores[i]), HalfWidth = CoreHalf, Landing = Landing, Run = StairRun, HalfLanding = HalfLanding });
             }
+            _wingPlan = plan;
             for (int st = 0; st < s.Levels; st++)
             {
                 WingStorey(st);
+                if (turn != 0) Berlin(st);
                 sec.Storeys.Add(StoreyOf(st));
             }
             _coreBase += _cores.Count;
             plan.Sections.Add(sec);
+        }
+
+        /// <summary>
+        /// The pokój berliński (D54): where a side wing meets the front house, the wing's end room joins the front
+        /// house's flat behind the wall, through a doorway in it: the flat's big corner room, lit from the yard, which
+        /// its own back rooms (blind against the wing) never were. The wing's flat gives up its end room only if it
+        /// keeps its kitchen and a living room; a one-room flat there becomes the corner room whole (its door to the
+        /// wing's landing stays: the back stairs). Not where the front house has no flat behind the wall (shops).
+        /// </summary>
+        private void Berlin(int st)
+        {
+            if (_wingPlan == null) return;
+            var box = _sec.Box;
+            // the front house: the section whose box meets this wing's across the wing's end (a line of v)
+            foreach (var front in _wingPlan.Sections.Take(_fronts))
+            {
+                float line;
+                if (MathF.Abs(front.Box.V1 - box.V0) < 0.05f) line = box.V0;
+                else if (MathF.Abs(front.Box.V0 - box.V1) < 0.05f) line = box.V1;
+                else continue;
+                if (MathF.Min(front.Box.U1, box.U1) - MathF.Max(front.Box.U0, box.U0) < 2f) continue;
+                var sto = front.Storeys.FirstOrDefault(x => x.Storey == st);
+                if (sto == null) continue;
+                bool wingBelow = line == box.V1;   // the wing at lower v than the line
+                float wv = wingBelow ? line - OuterT : line + OuterT, fv = wingBelow ? line + OuterT : line - OuterT;
+                static int Rank(string k) => k switch { "living" => 0, "bedroom" => 1, "hall" => 2, "kitchen" => 3, _ => 9 };
+
+                // the wing's end room on this line, in the plan's frame
+                RoomPlan? end = null; PlanRect? er = null;
+                foreach (var r in _rooms.Where(r => r.Flat != null && r.Kind != "stair"))
+                    foreach (var q in r.Rects)
+                    {
+                        var pr = _sec.ToPlan(new PlanRect(q.Min.X, q.Min.Y, q.Max.X, q.Max.Y));
+                        if (MathF.Abs((wingBelow ? pr.V1 : pr.V0) - wv) < 0.02f) { end = r; er = pr; }
+                    }
+                if (end == null || er == null) continue;
+                var flat = _rooms.Where(r => r.Flat == end.Flat).ToList();
+                bool whole = flat.All(r => r == end || r.Kind == "storage");   // a one-room flat (and its store behind the stairs)
+                if (!whole && !(flat.Any(r => r.Kind == "kitchen") && flat.Any(r => r != end && r.Kind == "living"))) continue;
+
+                // the front house's room behind the wall: a flat's, not a bathroom or a store, with the most wall shared
+                AuthoredRoom? to = null; float a0 = 0, a1 = 0;
+                foreach (var r in sto.Rooms.Where(r => r.Flat != null && Rank(r.Kind) < 9))
+                    foreach (var q in r.Rects)
+                    {
+                        if (MathF.Abs((wingBelow ? q.V0 : q.V1) - fv) > 0.02f) continue;
+                        float lo = MathF.Max(q.U0, er.U0) + 0.15f, hi = MathF.Min(q.U1, er.U1) - 0.15f;
+                        if (hi - lo < DoorWidth) continue;
+                        if (to == null || Rank(r.Kind) < Rank(to.Kind) || Rank(r.Kind) == Rank(to.Kind) && hi - lo > a1 - a0) { to = r; a0 = lo; a1 = hi; }
+                    }
+                if (to == null) continue;
+
+                // the end room joins the front flat: no way on into the wing's flat, a doorway through to the front
+                if (whole) foreach (var r in flat) _rooms[_rooms.IndexOf(r)] = r with { Flat = to.Flat };
+                else _doors.RemoveAll(d => d.A == end.Id || d.B == end.Id);
+                _rooms[_rooms.IndexOf(_rooms.First(r => r.Id == end.Id))] = _rooms.First(r => r.Id == end.Id) with { Kind = "living" };
+                var (al, ln, at) = Turned(true, line, (a0 + a1) * 0.5f, _sec.ToLocal, _sec.Turn);
+                _doors.Add(new DoorPlan(al, ln, at, DoorWidth, DoorHeight, end.Id, to.Id, false));
+            }
         }
 
         /// <summary>One storey of a wing: each staircase with a flat (or store rooms) either side of it.</summary>
