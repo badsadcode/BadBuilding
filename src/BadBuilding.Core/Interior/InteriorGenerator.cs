@@ -714,7 +714,7 @@ public static partial class InteriorGenerator
                 var holes = _segOpen.Where(o => o.Side == side && MathF.Min(o.Y1, c) - MathF.Max(o.Y0, f) > 0.3f)
                                      // a hair inside the exterior's hole, so the interior's reveals run out to the facade in
                                      // front of the exterior's own instead of leaving a crack where they meet (D83)
-                                     .Select(o => new Hole(o.A0 + Inset, o.A1 - Inset, o.Kind is "door" or "balcony_door" or "passage" ? MathF.Max(o.Y0, f) : MathF.Max(o.Y0, f) + Inset, MathF.Min(o.Y1, c) - Inset, o.Kind)).ToList();
+                                     .Select(o => new Hole(o.A0 + Inset, o.A1 - Inset, o.Kind is "door" or "balcony_door" or "passage" or "through" ? MathF.Max(o.Y0, f) : MathF.Max(o.Y0, f) + Inset, MathF.Min(o.Y1, c) - Inset, o.Kind)).ToList();
                 // break at holes and room corners
                 var cols = new SortedSet<float> { a0, a1 };
                 foreach (var h in holes) { cols.Add(h.A0); cols.Add(h.A1); }
@@ -747,10 +747,12 @@ public static partial class InteriorGenerator
                     }
                     if (hole == null || role == "") continue;
                     // the reveal back to the glass (or, for the entrance, to the exterior's own reveal)
-                    bool door = hole.Kind is "door" or "balcony_door";
+                    bool door = hole.Kind is "door" or "balcony_door" or "through";
                     float back = facade + sign * GlassAt;
                     float w0 = MathF.Min(facade, inner), w1 = MathF.Max(facade, inner);      // the reveal, out to the facade
-                    if (!(door && hole.Y0 <= f + 0.06f)) HFace(role, alongU, w0, w1, x0, x1, hole.Y0, true);
+                    // a doorway into the next section (D54): its floor runs on through the wall, the next one's meets it
+                    if (hole.Kind == "through") HFace(FloorRole(room?.Kind ?? ""), alongU, w0, w1, x0, x1, hole.Y0 + 0.002f, true);
+                    else if (!(door && hole.Y0 <= f + 0.06f)) HFace(role, alongU, w0, w1, x0, x1, hole.Y0, true);
                     HFace(role, alongU, w0, w1, x0, x1, hole.Y1, false);
                     if (!door && hole.Kind != "broken")   // a broken pane (D46): the opening stays open
                     {
@@ -759,17 +761,18 @@ public static partial class InteriorGenerator
                 }
                 // physics: the whole wall, glass and all, with only the street doors left open
                 float px = a0;
-                foreach (var h in holes.Where(h => h.Kind is "door" or "balcony_door" or "loggia" or "passage").OrderBy(h => h.A0))
+                foreach (var h in holes.Where(h => h.Kind is "door" or "balcony_door" or "loggia" or "passage" or "through").OrderBy(h => h.A0))
                 {
                     Box(alongU, MathF.Min(facade, inner), MathF.Max(facade, inner), px, h.A0, y0, y1);
+                    if (h.Kind == "through") Box(alongU, MathF.Min(facade, inner), MathF.Max(facade, inner), h.A0, h.A1, y0, h.Y0);   // the floor through it
                     Box(alongU, MathF.Min(facade, inner), MathF.Max(facade, inner), h.A0, h.A1, h.Y1, y1);
                     px = h.A1;
                 }
                 Box(alongU, MathF.Min(facade, inner), MathF.Max(facade, inner), px, a1, y0, y1);
                 foreach (var h in holes)
                 {
-                    // what the rooms will be furnished around (D38)
-                    _m.Apertures.Add(ToPlan(new Aperture(st, alongU, inner, h.A0, h.A1, h.Y0, h.Y1, h.Kind, h.Kind == "loggia" ? facade + sign * LoggiaD : inner)));
+                    // what the rooms will be furnished around (D38); a doorway through is a doorway, furnished round as one
+                    if (h.Kind != "through") _m.Apertures.Add(ToPlan(new Aperture(st, alongU, inner, h.A0, h.A1, h.Y0, h.Y1, h.Kind, h.Kind == "loggia" ? facade + sign * LoggiaD : inner)));
                     var room = alongU ? RoomAt((h.A0 + h.A1) * 0.5f, inner + sign * 0.1f) : RoomAt(inner + sign * 0.1f, (h.A0 + h.A1) * 0.5f);
                     string role = WallRole(room?.Kind, room?.Flat);
                     if (role == "") continue;
