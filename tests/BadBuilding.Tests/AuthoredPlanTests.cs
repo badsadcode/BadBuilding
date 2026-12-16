@@ -304,7 +304,7 @@ public class AuthoredPlanTests
             .Select(x => (Mid: (x.A.U + x.B.U) * 0.5f, x))
             .Select(x => (x.Mid, Room: g.Rooms.FirstOrDefault(r => r.Rects[0].V0 < 0.5f && r.Rects[0].U0 < x.Mid - 1.2f && r.Rects[0].U1 > x.Mid + 1.2f)))
             .First(x => x.Room != null);
-        var q = room.Rects[0];
+        var q = room!.Rects[0];
         room.Rects[0] = new PlanRect(q.U0, q.V0, mid, q.V1);
         var other = new AuthoredRoom { Id = room!.Id + "b", Kind = "storage", Flat = room.Flat, Rects = [new PlanRect(mid, q.V0, q.U1, q.V1)] };
         g.Rooms.Add(other);
