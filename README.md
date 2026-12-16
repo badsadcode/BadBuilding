@@ -5,8 +5,9 @@ seed. Engine-agnostic C# (.NET 8, no dependencies), built for Baltic Drive's Maz
 reusable DLL for other Bad Ideas Works tools. Ideas and code lifted from
 [BadShip](https://github.com/badsadcode/BadShip) and [BadLevel](https://github.com/badsadcode/BadLevel).
 
-**Status: milestone 1 of [the roadmap](docs/ROADMAP.md).** Exteriors only: a PRL panel block style, a kamienica style and a plain fallback.
-Interiors come later.
+**Status: milestones 2 and 3 of [the roadmap](docs/ROADMAP.md) under way.** Exteriors for most of Mazowsze's
+building types; interiors on demand for blocks of flats, houses and street-front tenements, from generated or authored
+floor plans.
 
 ## What it does now
 
@@ -40,6 +41,55 @@ Interiors come later.
 - **Godot importer:** [`godot/addons/noor_interchange`](godot/addons/noor_interchange/README.md), a post-import script
   for any Noor Interchange GLB: collision nodes become hidden static bodies, markers become `Marker3D`s with their data,
   and the asset id goes on the scene root. Tested headlessly by `tools/godot_import_test.py`.
+
+## Interiors (milestone 3)
+
+`Shell.Of(building)` then `InteriorGenerator.Generate(shell, out why)` gives an `InteriorModel`:
+- a mesh by material, physics boxes, rooms, doorways, markers and furniture;
+- archetypes: staircase blocks (`prl_block`, `apartments`, D33), houses (D45) and, new, street-front **kamienice**
+  (D49).
+
+The kamienica's interior: the staircase behind the street door, two flats per landing with an enfilade of tall street
+rooms, and the kitchen, bathroom and maid's room on the yard. Shops with back rooms sit on the ground floor, and no
+wall runs into a window.
+
+Its limits: no courtyard tenements yet (a building with holes gets no shell); one section 8.5–20 m deep; doors off
+the front wall stay shut.
+
+![A kamienica cut away at the second floor](docs/img/kamienica_interior_cutaway.jpg)
+
+### Authored floor plans (D48), the API Tecton calls
+
+```csharp
+var shell = Shell.Of(building);                                 // as before
+var model = InteriorGenerator.Generate(shell, out var why);      // as before: plan, then build
+AuthoredPlan plan = model.ToAuthoredPlan();                      // or InteriorGenerator.Plan(shell, out why)
+string json = plan.ToJson();                                     // keep it in a project file
+plan = AuthoredPlan.FromJson(json);                              // ...edit rooms, doors, kinds...
+ValidationReport report = InteriorGenerator.Check(shell, plan);  // plan.* codes: errors and warnings
+InteriorModel? built = InteriorGenerator.Generate(shell, plan, out why);   // null, and why, if the plan has errors
+```
+
+What a plan holds:
+- `Archetype` (`block`, `house`, `kamienica`), the `Frame` and `Levels`;
+- `Sections`, each with a `Box`, its `Entrances` (an exterior door by id → the room it opens into), its `Stairs`
+  (`dogleg` or `straight`) and its `Storeys`;
+- per storey, `Rooms` (id, kind, flat, rectangles in the frame) and `Doors` (two rooms, the wall line, the position
+  along it, width, height, leaf).
+
+Building a plan gives walls between its rooms, door openings, the outer walls with the facade's windows, floors,
+ceilings, stairs, colliders, markers, decay, furniture for each room's kind, and `KeepOut`.
+
+The check refuses:
+- rooms outside the footprint, or overlapping;
+- rooms no way in reaches;
+- doors not on a wall between their two rooms, or under 1.1 × 2.2 m (D11);
+- doors into a staircase off its landing;
+- broken staircases;
+- unknown doors used as ways in.
+
+A wall run into a window is a warning (`plan.window_blocked`). The round trip is exact: generate → plan → JSON →
+generate gives the same meshes, float for float.
 
 ## Quick start
 

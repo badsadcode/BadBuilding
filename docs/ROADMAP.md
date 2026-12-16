@@ -99,7 +99,18 @@ realism. Also wanted:
 
 First cut (D33, 20 Nov 2026): staircase blocks (`prl_block`, `apartments`), stepped slabs in sections, deep slabs with
 storage, the facade's windows taken as they are; used in Baltic Drive (D81). Next: corridor blocks and point towers,
-kamienica (staircase from the gate, enfilades), shops on the ground floor, balconies, furniture and loot markers.
+kamienica courtyards (staircase from the gate; street fronts done, D49), balconies, furniture and loot markers.
+
+**Authored floor plans (D48, 16 Dec 2026), for Tecton:** the generator plans, then builds; the plan is public,
+serialisable data (`AuthoredPlan`) a tool can edit (move walls, merge and split rooms, add doors, change kinds) and
+hand back to `InteriorGenerator.Generate(shell, plan, out why)`, checked first (`InteriorGenerator.Check`, codes
+`plan.*`). Generate → `ToAuthoredPlan()` → JSON → generate gives the same interior, float for float.
+
+**Kamienica interiors (D49, 16 Dec 2026), first cut:** street-front tenements without a courtyard. The staircase is
+behind the street door, two enfilade flats per landing (kitchens, bathrooms and maid's rooms on the yard), shops
+with back rooms on the ground floor, walls kept out of the windows. Next, with Noor's answer to Q13: courtyard
+tenements, the front house past the brama and the oficyny from the yard staircases (D7, D8). Later: the staircase at
+the back behind a sień, the Berlin room, shared WCs in the rear wings, cellars, the attic.
 
 Port BadShip's interior generator (stair core and lift aligned on every storey, corridor, room programme, wall
 openings, window handshake, reachability) to polygon footprints, with Noor's believability rules (§4): flats reached

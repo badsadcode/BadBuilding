@@ -134,7 +134,8 @@ public static class Program
                 var b = BuildingGenerator.Generate(req);
                 string name = $"{n:000}_{Safe(s.Case)}_{k}";
                 BuildingFiles.Save(b, outDir, name);
-                cards.Append(Card(s, b, name, k));
+                var interior = InteriorGlb(b, outDir, name);
+                cards.Append(Card(s, b, name, k, interior));
                 n++;
                 Console.WriteLine($"{name}: {b.Plan?.Style ?? "none"}, {b.TriangleCount} tris, {b.Report.Status}");
             }
@@ -143,11 +144,29 @@ public static class Program
         return 0;
     }
 
-    private static string Card(Sample s, Building b, string name, int seedIndex)
+    /// <summary>The interior (D33, D45, D49) as a GLB beside the exterior, in the same space (the same pivot), for the
+    /// gallery's cutaway: the rooms' walls, floors and stairs, and the furniture.</summary>
+    private static BadBuilding.Interior.InteriorModel? InteriorGlb(Building b, string outDir, string name)
+    {
+        var shell = BadBuilding.Interior.Shell.Of(b);
+        if (shell == null) return null;
+        var m = BadBuilding.Interior.InteriorGenerator.Generate(shell);
+        if (m == null) return null;
+        var tmp = new Building { Request = b.Request, Plan = b.Plan };
+        foreach (var (role, md) in m.Materials) tmp.Materials[role] = md;
+        tmp.Add($"{b.Request.Id}/interior", "interior", ModuleTier.Primary).Mesh.Append(m.Mesh);
+        var furniture = tmp.Add($"{b.Request.Id}/interior/furniture", "furniture", ModuleTier.Secondary);
+        foreach (var f in m.Furniture) furniture.Mesh.Append(f.Shape);
+        File.WriteAllBytes(Path.Combine(outDir, name + ".interior.glb"), GlbWriter.Write(tmp, markers: false));
+        return m;
+    }
+
+    private static string Card(Sample s, Building b, string name, int seedIndex, BadBuilding.Interior.InteriorModel? interior = null)
     {
         var p = b.Plan;
         var sb = new StringBuilder();
-        sb.Append($"<div class='card' data-glb='{name}.glb'>");
+        string cut = interior == null ? "" : FormattableString.Invariant($" data-interior='{name}.interior.glb' data-floor='{interior.Floor - Noor.Pivot(b).Y:0.###}' data-storey='{interior.StoreyHeight:0.###}' data-levels='{interior.Levels}'");
+        sb.Append($"<div class='card' data-glb='{name}.glb'{cut}>");
         sb.Append($"<h3>{s.Case}{(seedIndex > 0 ? $" · seed {seedIndex + 1}" : "")} <span class='{(s.Synthetic ? "syn" : "real")}'>{(s.Synthetic ? "synthetic" : "real OSM")}</span></h3>");
         sb.Append($"<div class='id'>{s.Request.Id} · {s.Note}</div>");
         sb.Append(Plan(s, b));
@@ -167,6 +186,8 @@ public static class Program
             sb.Append($"<tr><td>walls</td><td>{string.Join(", ", ex)}</td></tr>");
         }
         sb.Append($"<tr><td>mesh</td><td>{b.TriangleCount} triangles</td></tr>");
+        if (interior != null)
+            sb.Append($"<tr><td>interior</td><td>{interior.Plan?.Archetype}: {interior.Rooms.Count} rooms, {interior.Report.Metrics.GetValueOrDefault("flats")} flats, {interior.Rooms.Count(r => r.Kind == "shop")} shops, {interior.Furniture.Count} pieces <span class='st-{interior.Report.Status}'>{interior.Report.Status}</span></td></tr>");
         sb.Append($"<tr><td>status</td><td class='st-{b.Report.Status}'>{b.Report.Status}</td></tr></table>");
         if (b.Report.Issues.Count > 0)
             sb.Append("<ul>" + string.Concat(b.Report.Issues.Select(i => $"<li class='sev-{i.Severity.ToString().ToLowerInvariant()}'>{i.Code}: {System.Net.WebUtility.HtmlEncode(i.Message)}{(i.Fallback != null ? $" → {i.Fallback}" : "")}</li>")) + "</ul>");
@@ -219,6 +240,7 @@ body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 system-u
 header { padding:16px 20px; } h1 { margin:0 0 4px; font-size:22px; } header p { margin:0; color:var(--muted); }
 #viewer { position:sticky; top:0; height:46vh; background:#9fb3c6; z-index:2; border-bottom:1px solid var(--line); }
 #viewer canvas { width:100%; height:100%; display:block; } #vlabel { position:absolute; left:12px; top:8px; color:#fff; text-shadow:0 1px 3px #000; }
+#cut { position:absolute; right:12px; top:8px; font:600 13px system-ui, sans-serif; padding:6px 10px; border-radius:6px; border:1px solid #0004; background:#fffd; color:#222; cursor:pointer; }
 .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:14px; padding:16px 20px 40px; }
 .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 12px; cursor:pointer; }
 .card.sel { outline:2px solid #e0a020; } .card h3 { margin:0; font-size:15px; } .id { color:var(--muted); font-size:12px; margin:2px 0 6px; }
@@ -235,7 +257,7 @@ ul { margin:6px 0 0; padding-left:18px; font-size:12px; } .sev-error { color:#d2
 </style></head><body>
 <header><h1>BadBuilding gallery</h1>
 <p>Click a card to load it into the 3D view. Plan: walls by exposure — <span class="legend"><span><b style="background:#2f7fd8"></b>street</span><span><b style="background:#7a7a7a"></b>side</span><span><b style="background:#2fa36b"></b>courtyard</span><span><b style="background:#d23c3c"></b>party</span><span><b style="background:#e08a00"></b>sliver</span></span> · doors: green mapped, orange inferred · dashed tan: passage to a courtyard · grey: neighbours. Real footprints: map data © OpenStreetMap contributors (ODbL).</p></header>
-<div id="viewer"><div id="vlabel">select a building</div></div>
+<div id="viewer"><div id="vlabel">select a building</div><button id="cut" hidden>cutaway: off</button></div>
 <div class="grid">
 """ + cards + """
 </div>
@@ -256,13 +278,31 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(800, 800), new THREE.MeshS
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; ground.receiveShadow = true; scene.add(ground);
 const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 2000);
 const controls = new OrbitControls(camera, renderer.domElement);
-let current = null;
+let current = null, inside = null, cutAt = -1;
+renderer.localClippingEnabled = true;
+const clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
+const cutButton = document.getElementById('cut');
+function clipAll(obj, on) { obj?.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { m.clippingPlanes = on ? [clip] : []; m.clipShadows = true; m.side = on ? THREE.DoubleSide : m.side; m.needsUpdate = true; } }); }
+// the cutaway (D49): the exterior and the interior sliced 1.6 m above a storey's floor, seen from above
+function cut(k) {
+  const card = document.querySelector('.card.sel'); if (!card || !card.dataset.interior) return;
+  const levels = +card.dataset.levels; cutAt = k >= levels ? -1 : k;
+  cutButton.textContent = cutAt < 0 ? 'cutaway: off' : `cutaway: storey ${cutAt}`;
+  if (inside) inside.visible = cutAt >= 0;
+  clip.constant = +card.dataset.floor + (cutAt + 0.46) * +card.dataset.storey;
+  clipAll(current, cutAt >= 0); clipAll(inside, cutAt >= 0);
+}
+cutButton.addEventListener('click', () => cut(cutAt + 1));
 function size() { const w = box.clientWidth, h = box.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 addEventListener('resize', size); size();
 const loader = new GLTFLoader();
 function show(card) {
   document.querySelectorAll('.card.sel').forEach(c => c.classList.remove('sel')); card.classList.add('sel');
   document.getElementById('vlabel').textContent = card.querySelector('h3').textContent;
+  if (inside) { scene.remove(inside); inside = null; } cutAt = -1;
+  cutButton.hidden = !card.dataset.interior; cutButton.textContent = 'cutaway: off';
+  if (card.dataset.interior) loader.load(card.dataset.interior, g => { inside = g.scene; inside.visible = false;
+    inside.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); scene.add(inside); });
   loader.load(card.dataset.glb, g => {
     if (current) scene.remove(current);
     current = g.scene; current.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
@@ -275,7 +315,7 @@ function show(card) {
 }
 document.querySelectorAll('.card').forEach(c => c.addEventListener('click', () => show(c)));
 const first = document.querySelector('.card'); if (first) show(first);
-window.bb = { camera, controls, show: i => show(document.querySelectorAll('.card')[i]),
+window.bb = { camera, controls, cut, ready: () => !!current && (!document.querySelector('.card.sel')?.dataset.interior || !!inside), show: i => show(document.querySelectorAll('.card')[i]),
   look: (az, el, k) => { if (!current) return; const b = new THREE.Box3().setFromObject(current), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()).length() * k;
     camera.position.set(c.x + s * Math.cos(el) * Math.sin(az), c.y + s * Math.sin(el), c.z + s * Math.cos(el) * Math.cos(az)); controls.target.copy(c); controls.update(); } };
 renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });

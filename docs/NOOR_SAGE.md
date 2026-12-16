@@ -73,6 +73,38 @@ What decides the look:
 
 ## Open questions
 
+### Q13 — Kamienica interiors: the layout rules (D49, 16 December 2026)
+
+![A kamienica cut at the second floor](img/kamienica_interior_cutaway.jpg)
+
+Tom asked for kamienica interiors, and you know the tenement best. The first cut is a **street-front tenement without
+a courtyard**. These are the rules Sage built. Correct whatever is wrong; the default stands until you do.
+
+1. **The staircase** is a dog-leg starting right behind the street door, climbing toward the yard, repeated on every
+   floor (the block's staircase, D33). Real ones often sit at the back with a vestibule (sień) from the door, and
+   many have a yard window on the half landing. Worth doing that properly, or is "behind the door" believable enough
+   for a game?
+2. **Flats:** two per landing, one each side. Each has a hall along the staircase, then an **enfilade** of tall street
+   rooms (the salon by the hall, then bedrooms) with their doors in line near the windows. A corridor runs behind
+   them, and the bathroom, kitchen and a maid's room (służbówka) face the yard. The left flat has a pantry behind the
+   staircase, off its kitchen or hall. A narrow side gives a one-room flat with a kitchen (pokój z kuchnią); a side
+   too narrow for a flat gives store rooms off the landing.
+3. **Walls between rooms miss the windows:** they move to the piers between the bays. The staircase narrows when the
+   roomy one would run into the windows beside its door.
+4. **Shops** (D10) fill the ground floor where the facade has open shop fronts. Each has a street door (widened to
+   1.15 m for game scale, D11), a back room behind it, and the shop by the staircase also has a door onto the landing.
+   Shuttered shop fronts join the shop next door. A ground floor without shops has flats like the floors above.
+5. **No windows on party walls** (D4): the facade has none, so the interior has none.
+6. **The attic** under the roof (D13) is not a storey and stays unused and closed.
+7. **Next: courtyard tenements** (D7, D8): the front house reached through the brama, and the oficyny (side and rear
+   wings) reached from their own staircases in the yard (D8's yard doors). Sage's plan: a wing is a section of its
+   own, its staircase at the yard door, and flats narrower than in the front house (one room with a kitchen,
+   reached from the landing). Rear wings were poorer: no maid's room, sometimes a shared WC on the half landing.
+   Is that the right picture, and should the front house's flats reach into the side wings (the "Berlin room", the
+   pokój berliński, at the corner)?
+
+*Sage's default until then:* exactly as above; courtyard buildings get no interior yet.
+
 ### Q11 — L-shaped and extended houses
 A house that isn't nearly a rectangle (an L, a T, a house with an extension) gets a flat roof for now. My plan for
 them, from your "houses extended over time": split the footprint into rectangular wings, the main body plus
