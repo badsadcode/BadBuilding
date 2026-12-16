@@ -17,6 +17,7 @@ public static partial class InteriorGenerator
         private int _steps;
         private bool _wallAtU0;                            // the flight's closed side is against the wall at its U0
         private bool _reverse;                             // the flight climbs towards -v (its foot at V1), D50
+        private bool _alongU;                              // the flight climbs along u instead of v (D51)
         private const float FlightWidth = 1.05f, StepRun = 0.27f, MaxRiser = 0.19f;
 
         /// <summary>
@@ -278,6 +279,7 @@ public static partial class InteriorGenerator
         /// above's side (drawn on that storey).</summary>
         private void HouseStairs(int st, float f, bool top)
         {
+            if (_alongU) { HouseStairsAlongU(st, f); return; }
             if (WellOn(st) is { } well)
             {
                 // a rail along the well's open side and its front end; you arrive over its back end (the top of the
@@ -306,6 +308,39 @@ public static partial class InteriorGenerator
             // the walk up: a ramp through the step nosings
             if (_reverse) Ramp(fl.U0, fl.U1, fl.V1 + r, f, fl.V0 + r, f + sh);
             else Ramp(fl.U0, fl.U1, fl.V0 - r, f, fl.V1 - r, f + sh);
+        }
+
+        /// <summary>
+        /// The flight turned a quarter (D51): it climbs along u (towards +u, or -u when reversed), its closed side
+        /// against the wall at its V0 side when <see cref="_wallAtU0"/> (the "low side across the climb"), else at V1.
+        /// The same parts as the flight up v, the axes swapped.
+        /// </summary>
+        private void HouseStairsAlongU(int st, float f)
+        {
+            if (WellOn(st) is { } well)
+            {
+                // the rail along the open side (across: v) and across the end you don't arrive at
+                float open = _wallAtU0 ? well.V1 : well.V0;
+                Rail(well.U0, well.U1, open, f);
+                RailV(_reverse ? well.U1 : well.U0, well.V0, well.V1, f);
+            }
+            if (FlightFrom(st) is not { } fl) return;
+            float sh = s.StoreyHeight, h = sh / _steps, r = (fl.U1 - fl.U0) / _steps;
+            bool low = _wallAtU0;
+            float inner = low ? fl.V1 : fl.V0;
+            var innerN = low ? _f.AxisV : -_f.AxisV;
+            for (int k = 0; k < _steps; k++)
+            {
+                float ua = _reverse ? fl.U1 - (k + 1) * r : fl.U0 + k * r, ub = ua + r, yt = f + (k + 1) * h;
+                HQuad("stair", ua, ub, fl.V0, fl.V1, yt, true);
+                if (_reverse) VQuad("stair", false, ub, fl.V0, fl.V1, yt - h, yt, _f.AxisU);
+                else VQuad("stair", false, ua, fl.V0, fl.V1, yt - h, yt, -_f.AxisU);
+                Face("plaster", true, inner, ua, ub, f, yt, innerN, f);
+                Box(true, low ? inner - 0.04f : inner, low ? inner : inner + 0.04f, ua, ub, f, yt - 0.02f);
+            }
+            float vm = (fl.V0 + fl.V1) * 0.5f, half = (fl.V1 - fl.V0) * 0.5f;
+            if (_reverse) TiltBox(_f.P(fl.U1 + r, f, vm), _f.P(fl.U0 + r, f + sh, vm), half, _f.AxisV);
+            else TiltBox(_f.P(fl.U0 - r, f, vm), _f.P(fl.U1 - r, f + sh, vm), half, _f.AxisV);
         }
 
         /// <summary>A rail along v at <paramref name="u"/> (the stairwell's open side).</summary>

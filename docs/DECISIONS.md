@@ -919,3 +919,13 @@ the well upstairs stands at the end you don't arrive at (V1), and the furniture 
 (V1 side downstairs) and at the arrival (V0 side upstairs). The check needs nothing new: a flight inside one room,
 doors clear of its sides. The generator never reverses its own flights, so generated interiors and the round trip
 (D48) are unchanged, bit for bit. A flight along u (turned a quarter) is not here yet.
+
+## D51 — A house's flight can run along u (Tecton, 16 Dec 2026)
+After D50 (the other way), a quarter turn: `AuthoredStair.AlongU` lays a straight flight climbing along u (towards +u,
+or -u with `Reverse`), its width across v. `WallAtU0` then means its closed side is against the wall at its V0 side
+(else V1): the "low side across the climb", as U0 is for a flight up v. The steps, risers, the closed side and its
+physics, the walk-up ramp, the rails round the well upstairs (along its open side and across the end you don't arrive
+at) and the furniture keep-out all follow the axis (`HouseStairsAlongU`). The check measures the flight's width and
+going on the right axes and refuses a doorway onto either of its sides. A flight along u needs a room about four
+metres across, so in a generated house it usually goes with merging the hall and a room. Off by default: generated
+interiors and the D48 round trip are unchanged, bit for bit.

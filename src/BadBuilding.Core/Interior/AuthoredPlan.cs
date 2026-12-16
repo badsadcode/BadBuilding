@@ -115,8 +115,12 @@ public sealed class AuthoredStair
     public PlanRect? Flight { get; set; }
     public int Steps { get; set; }
     public bool WallAtU0 { get; set; }
-    /// <summary>A straight flight that climbs the other way (D50): its foot at <see cref="Flight"/>.V1, its top at V0.</summary>
+    /// <summary>A straight flight that climbs the other way (D50): its foot at <see cref="Flight"/>.V1, its top at V0
+    /// (U1 and U0 for a flight along u).</summary>
     public bool Reverse { get; set; }
+    /// <summary>A straight flight turned a quarter (D51): it climbs along u instead of v; <see cref="WallAtU0"/> then
+    /// means its closed side is against the wall at its V0 side (else V1).</summary>
+    public bool AlongU { get; set; }
 }
 
 /// <summary>One storey's rooms and doorways.</summary>
